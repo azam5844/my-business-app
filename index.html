@@ -147,7 +147,7 @@
             border: 2px solid var(--border); 
             border-radius: 10px; 
             box-sizing: border-box; 
-            font-size: 14px; 
+            font-size: 16px; 
             background: #0b0f19;
             color: var(--text-main);
         }
@@ -309,6 +309,7 @@
 <div class="app-header no-print">
     <h1>🚀 AMASS HANDICRAFTS</h1>
     <p>Cloud Synchronized Business Manager</p>
+    <button type="button" onclick="logout()" style="width:auto; margin-top:12px; padding:8px 18px; font-size:13px; background:rgba(255,255,255,0.18); box-shadow:none;">🔒 Logout</button>
 </div>
 
 <div class="nav-tabs no-print">
@@ -339,7 +340,7 @@
             </div>
             <div class="form-group">
                 <label>Price (Per Piece ₹)</label>
-                <input type="number" id="productPrice" required placeholder="0.00">
+                <input type="number" id="productPrice" required placeholder="0.00" min="0.01" step="0.01">
             </div>
             <button type="submit" id="saveBtn">☁️ Save Product (Cloud & Local)</button>
         </form>
@@ -358,6 +359,7 @@
             <button type="button" onclick="searchProduct()">Find</button>
         </div>
         <div id="searchLoading" class="loading-msg" style="display:none;">☁️ Searching Cloud & Local Database...</div>
+        <button type="button" id="syncRetryBtn" class="btn-sync" style="display:none; margin:10px auto 0;" onclick="syncCloudData()">🔄 Dobara Sync Karo (Retry)</button>
         
         <div id="searchResult" class="result-card">
             <img id="resPhoto" src="" alt="Photo">
@@ -413,6 +415,7 @@
         <div class="action-btn-group no-print">
             <button class="btn-print" onclick="prepareAndPrint()">🖨️ Save PDF</button>
             <button class="btn-excel" onclick="exportToExcel()">📊 Export Excel</button>
+            <button type="button" onclick="clearCart()" style="background:#ef4444; flex:0 0 auto; width:auto; padding:14px 16px;">🗑️ Clear</button>
         </div>
     </div>
 </div>
@@ -420,19 +423,124 @@
 <script>
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzGFDoSa39wpPPcoER77J0NGWhlWmCm_niqTg8UsCcG3skKK_eoIqNxDzCSq4kuEhh9/exec";
 
-    window.addEventListener('DOMContentLoaded', () => {
-        if (sessionStorage.getItem('amassAuthenticated') === 'true') {
-            document.getElementById('authOverlay').style.display = 'none';
-        }
-    });
+    // ============================================================
+    // SECURITY SETTINGS — yahan badlav karna hai to README padho
+    // PASSWORD_HASH = app password ka SHA-256 hash (asli password
+    // code mein nahi likha). Password badalna ho to naye password
+    // ka hash bana kar yahan paste karo (tareeka README mein hai).
+    // APP_SECRET = Google Sheet (Apps Script) ki chaabi. Jab tak
+    // khali ("") hai, purana sync waise hi chalega. Chaabi lagani
+    // ho to README ke steps follow karke yahan wahi chaabi likho
+    // jo Apps Script mein lagayi hai.
+    // ============================================================
+    const PASSWORD_HASH = "895e7be205e9e112dd316b2fb12dc98b3d122accfd9a24a39de041e15fd000ca";
+    const APP_SECRET = "";
+    const SESSION_HOURS = 8;
 
-    function verifyPassword() {
+    // ---------- Helpers ----------
+    function escapeHtml(value) {
+        return String(value == null ? "" : value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function safePhotoSrc(src) {
+        const s = String(src || "");
+        if (s.startsWith("data:image/") || s.startsWith("https://")) return s;
+        return "";
+    }
+
+    function formatINR(n) {
+        return Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
+    }
+
+    function normalizeItemNo(v) {
+        return String(v == null ? "" : v).trim().toLowerCase();
+    }
+
+    // localStorage se surakshit padhna — data kharab ho to backup
+    // bana kar khali list deta hai, app atakti nahi.
+    function loadJSON(key, fallback) {
+        try {
+            const raw = localStorage.getItem(key);
+            if (!raw) return fallback;
+            const parsed = JSON.parse(raw);
+            return parsed == null ? fallback : parsed;
+        } catch (err) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (raw) localStorage.setItem(key + '_backup_' + Date.now(), raw);
+            } catch (e) { /* backup bhi fail ho to chup raho */ }
+            return fallback;
+        }
+    }
+
+    // localStorage mein surakshit likhna — jagah bhar jaye (photo
+    // zyada) to saaf message deta hai.
+    function saveJSON(key, value) {
+        try {
+            localStorage.setItem(key, JSON.stringify(value));
+            return true;
+        } catch (err) {
+            alert("⚠️ Phone ki storage bhar gayi hai, data save nahi ho paya.\nPurane product/photo kam karo ya browser ka data saaf karo.");
+            return false;
+        }
+    }
+
+    function loadLocalProducts() {
+        const list = loadJSON('amassCloudSync', []);
+        return Array.isArray(list) ? list : [];
+    }
+
+    function saveLocalProducts(list) {
+        return saveJSON('amassCloudSync', list);
+    }
+
+    // ---------- Auth (password hash + session expiry + logout) ----------
+    async function sha256Hex(text) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function isSessionValid() {
+        const until = Number(sessionStorage.getItem('amassAuthUntil') || 0);
+        return until > Date.now();
+    }
+
+    function showApp() {
+        document.getElementById('authOverlay').style.display = 'none';
+    }
+
+    function logout() {
+        sessionStorage.removeItem('amassAuthenticated');
+        sessionStorage.removeItem('amassAuthUntil');
+        document.getElementById('authPassword').value = "";
+        document.getElementById('authOverlay').style.display = 'flex';
+    }
+
+    async function verifyPassword() {
         const inputVal = document.getElementById('authPassword').value;
         const errorDiv = document.getElementById('authError');
-        
-        if (inputVal === 'Amass123@') {
+        let ok = false;
+        try {
+            const hash = await sha256Hex(inputVal);
+            // constant-ish compare
+            let diff = hash.length ^ PASSWORD_HASH.length;
+            for (let i = 0; i < Math.min(hash.length, PASSWORD_HASH.length); i++) {
+                diff |= hash.charCodeAt(i) ^ PASSWORD_HASH.charCodeAt(i);
+            }
+            ok = diff === 0;
+        } catch (err) {
+            ok = false;
+        }
+        if (ok) {
             sessionStorage.setItem('amassAuthenticated', 'true');
-            document.getElementById('authOverlay').style.display = 'none';
+            sessionStorage.setItem('amassAuthUntil', String(Date.now() + SESSION_HOURS * 60 * 60 * 1000));
+            errorDiv.innerText = "";
+            showApp();
         } else {
             errorDiv.innerText = "❌ Incorrect Password! Please try again.";
             document.getElementById('authPassword').value = "";
@@ -445,6 +553,7 @@
         }
     });
 
+    // ---------- Tabs ----------
     function handleSearchKey(event) {
         if (event.key === 'Enter') {
             event.preventDefault();
@@ -455,7 +564,7 @@
     function switchTab(tabName, event) {
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
         document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-        
+
         if(tabName === 'entry') {
             document.getElementById('tab-entry').classList.add('active');
         } else if(tabName === 'search') {
@@ -469,21 +578,76 @@
 
     let currentSearchedProduct = null;
     let quotationCart = [];
+    let editingItemNo = null;
 
+    // ---------- Cart auto-save / restore ----------
+    function saveCart() {
+        saveJSON('amassQuotationCart', quotationCart);
+    }
+
+    function restoreCart() {
+        const saved = loadJSON('amassQuotationCart', []);
+        quotationCart = Array.isArray(saved) ? saved.filter(i => i && i.itemNumber != null) : [];
+        renderCart();
+    }
+
+    function clearCart() {
+        if (quotationCart.length === 0) { alert("Quotation pehle se khali hai."); return; }
+        if (!confirm("Poori quotation saaf kar dun? Ye wapas nahi aayegi.")) return;
+        quotationCart = [];
+        saveCart();
+        renderCart();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+        if (isSessionValid()) {
+            showApp();
+        } else {
+            sessionStorage.removeItem('amassAuthenticated');
+            sessionStorage.removeItem('amassAuthUntil');
+        }
+        restoreCart();
+    });
+
+    // ---------- Product save ----------
     document.getElementById('productForm').addEventListener('submit', function(e) {
         e.preventDefault();
         const saveBtn = document.getElementById('saveBtn');
         const msgDiv = document.getElementById('msg');
-        
+
         const itemNumber = String(document.getElementById('itemNumber').value).trim();
         const photoInput = document.getElementById('productPhoto');
-        const productDesc = document.getElementById('productDesc').value;
-        const productSize = document.getElementById('productSize').value;
-        const productPrice = document.getElementById('productPrice').value;
+        const productDesc = document.getElementById('productDesc').value.trim();
+        const productSize = document.getElementById('productSize').value.trim();
+        const productPrice = Number(document.getElementById('productPrice').value);
+
+        if (!itemNumber) { alert("Item Number likho."); return; }
+        if (!isFinite(productPrice) || productPrice <= 0) {
+            alert("⚠️ Price sahi likho — price 0 se zyada hona chahiye.");
+            return;
+        }
+
+        // Duplicate item number par chetaavni (edit mode mein nahi)
+        const localBefore = loadLocalProducts();
+        const dupIdx = localBefore.findIndex(p => normalizeItemNo(p.itemNumber) === normalizeItemNo(itemNumber));
+        const isEditingSame = editingItemNo && normalizeItemNo(editingItemNo) === normalizeItemNo(itemNumber);
+        if (dupIdx > -1 && !isEditingSame) {
+            if (!confirm("⚠️ Item Number \"" + itemNumber + "\" pehle se hai.\nOK dabane par purana product badal jayega. Aage badhun?")) {
+                return;
+            }
+        }
 
         saveBtn.disabled = true;
-        saveBtn.innerText = "☁️ Saving to Cloud...";
-        msgDiv.innerText = "Processing and syncing data...";
+        saveBtn.innerText = "☁️ Saving...";
+        msgDiv.innerText = "Processing...";
+
+        function finishSave(message) {
+            msgDiv.innerText = message;
+            document.getElementById('productForm').reset();
+            resetFormMode();
+            saveBtn.disabled = false;
+            setTimeout(() => { msgDiv.innerText = ""; }, 6000);
+        }
 
         function processAndSave(photoBase64) {
             const payload = {
@@ -491,35 +655,44 @@
                 photo: photoBase64,
                 description: productDesc,
                 size: productSize,
-                price: productPrice
+                price: productPrice,
+                updatedAt: Date.now()
             };
 
-            let localProducts = JSON.parse(localStorage.getItem('amassCloudSync')) || [];
-            let idx = localProducts.findIndex(p => String(p.itemNumber).trim().toLowerCase() === itemNumber.toLowerCase());
+            let localProducts = loadLocalProducts();
+            let idx = localProducts.findIndex(p => normalizeItemNo(p.itemNumber) === normalizeItemNo(itemNumber));
             if(idx > -1) {
                 localProducts[idx] = payload;
             } else {
                 localProducts.push(payload);
             }
-            localStorage.setItem('amassCloudSync', JSON.stringify(localProducts));
+            const localOk = saveLocalProducts(localProducts);
 
+            const cloudPayload = Object.assign({}, payload);
+            if (APP_SECRET) cloudPayload.secret = APP_SECRET;
+
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 15000);
             fetch(SCRIPT_URL, {
                 method: "POST",
                 mode: "no-cors",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload)
+                body: JSON.stringify(cloudPayload),
+                signal: controller.signal
             })
             .then(() => {
-                msgDiv.innerText = "✨ Successfully Saved/Updated in Cloud Sheet & Local Sync!";
-                document.getElementById('productForm').reset();
-                resetFormMode();
-                saveBtn.disabled = false;
-                setTimeout(() => { msgDiv.innerText = ""; }, 4000);
+                clearTimeout(timer);
+                // no-cors mein server ka jawab padh nahi sakte, isliye
+                // jhootha success message nahi bolenge.
+                finishSave(localOk
+                    ? "✔️ Phone mein save ho gaya. Cloud par bhej diya hai (wahan se confirmation nahi milta — Sync karke check kar sakte ho)."
+                    : "⚠️ Cloud par bhej diya, lekin phone mein save nahi ho paya (storage bhari hai).");
             })
             .catch(err => {
-                msgDiv.innerText = "✨ Saved Locally (Cloud sync pending)";
-                resetFormMode();
-                saveBtn.disabled = false;
+                clearTimeout(timer);
+                finishSave(localOk
+                    ? "✔️ Phone mein save ho gaya. Cloud par nahi gaya (internet check karo), baad mein Sync kar lena."
+                    : "❌ Save nahi ho paya. Internet aur phone storage check karo.");
             });
         }
 
@@ -539,32 +712,33 @@
                     const compressedBase64 = canvas.toDataURL('image/jpeg', 0.6);
                     processAndSave(compressedBase64);
                 };
+                img.onerror = function() { processAndSave(""); };
                 img.src = event.target.result;
             };
             reader.readAsDataURL(photoInput.files[0]);
         } else {
             let existingPhoto = currentSearchedProduct ? currentSearchedProduct.photo : "";
             if(!existingPhoto) {
-                let localProducts = JSON.parse(localStorage.getItem('amassCloudSync')) || [];
-                let found = localProducts.find(p => String(p.itemNumber).trim().toLowerCase() === itemNumber.toLowerCase());
+                let found = localBefore.find(p => normalizeItemNo(p.itemNumber) === normalizeItemNo(itemNumber));
                 if(found) existingPhoto = found.photo;
             }
-            processAndSave(existingPhoto);
+            processAndSave(existingPhoto || "");
         }
     });
 
     function loadProductForEdit() {
         if(!currentSearchedProduct) return;
-        
+
         document.getElementById('itemNumber').value = currentSearchedProduct.itemNumber;
         document.getElementById('itemNumber').readOnly = true;
         document.getElementById('productDesc').value = currentSearchedProduct.description;
         document.getElementById('productSize').value = currentSearchedProduct.size;
         document.getElementById('productPrice').value = currentSearchedProduct.price;
-        
+        editingItemNo = currentSearchedProduct.itemNumber;
+
         document.getElementById('formTitle').innerText = "✏️ Edit Product (" + currentSearchedProduct.itemNumber + ")";
         document.getElementById('saveBtn').innerText = "☁️ Update Product (Cloud & Local)";
-        
+
         switchTab('entry');
         document.querySelectorAll('.tab-btn')[0].classList.add('active');
     }
@@ -574,89 +748,140 @@
         document.getElementById('formTitle').innerText = "📦 New Product Entry";
         document.getElementById('saveBtn').innerText = "☁️ Save Product (Cloud & Local)";
         currentSearchedProduct = null;
+        editingItemNo = null;
     }
 
+    // ---------- Cloud fetch (JSONP + 15s timeout) ----------
     function fetchCloudProducts() {
         return new Promise((resolve, reject) => {
-            const callbackName = 'jsonp_cb_' + Date.now();
+            const callbackName = 'jsonp_cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+            const script = document.createElement('script');
+            let done = false;
+
+            const timer = setTimeout(() => {
+                if (done) return;
+                done = true;
+                delete window[callbackName];
+                if(script.parentNode) document.body.removeChild(script);
+                reject(new Error('Cloud timeout — jawab nahi aaya'));
+            }, 15000);
+
             window[callbackName] = function(data) {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
                 delete window[callbackName];
                 if(script.parentNode) document.body.removeChild(script);
                 resolve(data);
             };
 
-            const script = document.createElement('script');
-            script.src = `${SCRIPT_URL}?callback=${callbackName}&t=` + Date.now();
+            let url = SCRIPT_URL + '?callback=' + callbackName + '&t=' + Date.now();
+            if (APP_SECRET) url += '&secret=' + encodeURIComponent(APP_SECRET);
+            script.src = url;
             script.onerror = function() {
+                if (done) return;
+                done = true;
+                clearTimeout(timer);
                 delete window[callbackName];
                 if(script.parentNode) document.body.removeChild(script);
-                reject('Cloud connection failed');
+                reject(new Error('Cloud connection failed'));
             };
             document.body.appendChild(script);
         });
     }
 
+    // Cloud + local ko jodna (merge) — local-only product kabhi
+    // chup-chaap nahi mitega. Dono jagah ho to naya wala (updatedAt)
+    // jeetega; updatedAt na ho to cloud wala.
+    function mergeProducts(cloudData, localData) {
+        const map = new Map();
+        (Array.isArray(cloudData) ? cloudData : []).forEach(p => {
+            if (!p || p.itemNumber == null) return;
+            p.itemNumber = String(p.itemNumber).trim();
+            map.set(normalizeItemNo(p.itemNumber), p);
+        });
+        let localOnlyKept = 0;
+        (Array.isArray(localData) ? localData : []).forEach(p => {
+            if (!p || p.itemNumber == null) return;
+            const key = normalizeItemNo(p.itemNumber);
+            if (!map.has(key)) {
+                map.set(key, p);
+                localOnlyKept++;
+            } else {
+                const cloudItem = map.get(key);
+                if (Number(p.updatedAt || 0) > Number(cloudItem.updatedAt || 0)) {
+                    map.set(key, p);
+                }
+            }
+        });
+        return { merged: Array.from(map.values()), localOnlyKept: localOnlyKept };
+    }
+
     async function syncCloudData() {
         const loadingDiv = document.getElementById('searchLoading');
+        const retryBtn = document.getElementById('syncRetryBtn');
         loadingDiv.style.display = "block";
         loadingDiv.innerText = "🔄 Syncing with Cloud Google Sheet...";
+        if (retryBtn) retryBtn.style.display = "none";
         try {
             const cloudData = await fetchCloudProducts();
-            if(cloudData && cloudData.length > 0) {
-                cloudData.forEach(p => p.itemNumber = String(p.itemNumber || "").trim());
-                localStorage.setItem('amassCloudSync', JSON.stringify(cloudData));
-                alert("✨ Cloud Synced Successfully! Total items: " + cloudData.length);
-            } else {
-                alert("Cloud Sheet is currently empty.");
+            const localData = loadLocalProducts();
+            const result = mergeProducts(cloudData, localData);
+            saveLocalProducts(result.merged);
+            let msg = "✨ Sync ho gaya! Total items: " + result.merged.length;
+            if (result.localOnlyKept > 0) {
+                msg += "\n(" + result.localOnlyKept + " product sirf phone mein the, wo bhi bacha liye gaye hain.)";
             }
+            alert(msg);
         } catch(err) {
-            alert("Sync failed! Check internet connection.");
+            loadingDiv.innerText = "❌ Sync nahi ho paya — internet check karke dobara try karo.";
+            if (retryBtn) retryBtn.style.display = "block";
+            return; // loading text + retry button dikhta rahe
+        } finally {
+            if (!retryBtn || retryBtn.style.display === "none") {
+                loadingDiv.style.display = "none";
+            }
         }
-        loadingDiv.style.display = "none";
     }
 
     async function syncCloudDataSilent() {
         try {
             const cloudData = await fetchCloudProducts();
-            if(cloudData && cloudData.length > 0) {
-                cloudData.forEach(p => p.itemNumber = String(p.itemNumber || "").trim());
-                localStorage.setItem('amassCloudSync', JSON.stringify(cloudData));
+            if (Array.isArray(cloudData)) {
+                const result = mergeProducts(cloudData, loadLocalProducts());
+                saveLocalProducts(result.merged);
             }
         } catch(err) {
             console.log("Silent sync failed");
         }
     }
 
-    // Exact original working search logic restored perfectly
+    // ---------- Search ----------
     async function searchProduct() {
         const rawQuery = document.getElementById('searchItemNo').value.trim();
         const resultDiv = document.getElementById('searchResult');
         const loadingDiv = document.getElementById('searchLoading');
-        
+
         if(!rawQuery) { alert("Please enter an Item Number!"); return; }
 
         resultDiv.style.display = "none";
         loadingDiv.style.display = "block";
         loadingDiv.innerText = "☁️ Searching Cloud & Local Database...";
 
-        let allProducts = [];
+        let allProducts = loadLocalProducts();
 
         try {
             const cloudData = await fetchCloudProducts();
-            if(cloudData && cloudData.length > 0) {
-                cloudData.forEach(p => p.itemNumber = String(p.itemNumber || "").trim());
-                allProducts = cloudData;
-                localStorage.setItem('amassCloudSync', JSON.stringify(cloudData));
+            if (Array.isArray(cloudData)) {
+                const result = mergeProducts(cloudData, allProducts);
+                allProducts = result.merged;
+                saveLocalProducts(allProducts);
             }
         } catch(err) {
-            console.log("Cloud fetch error during search");
+            console.log("Cloud fetch error during search — local data se search hoga");
+        } finally {
+            loadingDiv.style.display = "none";
         }
-
-        if(!allProducts || allProducts.length === 0) {
-            allProducts = JSON.parse(localStorage.getItem('amassCloudSync')) || [];
-        }
-
-        loadingDiv.style.display = "none";
 
         if(!allProducts || allProducts.length === 0) {
             alert("No products found in database!");
@@ -680,11 +905,14 @@
         if(found) {
             currentSearchedProduct = found;
             resultDiv.style.display = "block";
-            document.getElementById('resPhoto').src = found.photo;
+            const img = document.getElementById('resPhoto');
+            const src = safePhotoSrc(found.photo);
+            if (src) { img.src = src; img.style.display = ""; }
+            else { img.removeAttribute('src'); img.style.display = "none"; }
             document.getElementById('resItemNo').innerText = String(found.itemNumber);
-            document.getElementById('resDesc').innerText = found.description;
-            document.getElementById('resSize').innerText = found.size;
-            document.getElementById('resPrice').innerText = found.price;
+            document.getElementById('resDesc').innerText = found.description == null ? "" : String(found.description);
+            document.getElementById('resSize').innerText = found.size == null ? "" : String(found.size);
+            document.getElementById('resPrice').innerText = formatINR(found.price);
             document.getElementById('addQty').value = 1;
         } else {
             currentSearchedProduct = null;
@@ -692,25 +920,36 @@
         }
     }
 
+    // ---------- Quotation cart ----------
     function addToQuotation() {
         if(!currentSearchedProduct) return;
-        let qtyVal = parseInt(document.getElementById('addQty').value) || 1;
-        
-        let existing = quotationCart.find(item => String(item.itemNumber).trim().toLowerCase() === String(currentSearchedProduct.itemNumber).trim().toLowerCase());
+        let qtyVal = parseInt(document.getElementById('addQty').value, 10);
+        if (!isFinite(qtyVal) || qtyVal < 1) {
+            alert("⚠️ Quantity sahi likho — 1 ya usse zyada.");
+            return;
+        }
+        if (!(Number(currentSearchedProduct.price) > 0)) {
+            alert("⚠️ Is product ki price sahi nahi hai, pehle Edit karke price theek karo.");
+            return;
+        }
+
+        let existing = quotationCart.find(item => normalizeItemNo(item.itemNumber) === normalizeItemNo(currentSearchedProduct.itemNumber));
         if(existing) {
             existing.qty += qtyVal;
         } else {
             let cartItem = { ...currentSearchedProduct, qty: qtyVal };
             quotationCart.push(cartItem);
         }
+        saveCart();
         renderCart();
         alert("✔️ Added to Quotation list!");
     }
 
     function updateQty(index, newQty) {
-        let val = parseInt(newQty);
-        if(isNaN(val) || val < 1) val = 1;
+        let val = parseInt(newQty, 10);
+        if(!isFinite(val) || val < 1) val = 1;
         quotationCart[index].qty = val;
+        saveCart();
         renderCart();
     }
 
@@ -725,27 +964,31 @@
 
         let grandTotal = 0;
         quotationCart.forEach((item, index) => {
-            let itemTotal = Number(item.price) * item.qty;
+            const price = Number(item.price) || 0;
+            const qty = Math.max(1, parseInt(item.qty, 10) || 1);
+            let itemTotal = price * qty;
             grandTotal += itemTotal;
+            const src = safePhotoSrc(item.photo);
 
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td><img src="${item.photo}" class="cart-img"></td>
-                <td><span style="font-family: monospace; font-weight: bold; white-space: nowrap;">${String(item.itemNumber)}</span></td>
-                <td>${item.description}</td>
-                <td>${item.size}</td>
-                <td>₹${item.price}</td>
-                <td><input type="number" class="qty-input" value="${item.qty}" min="1" onchange="updateQty(${index}, this.value)"></td>
-                <td><strong>₹${itemTotal}</strong></td>
+                <td>${src ? `<img src="${escapeHtml(src)}" class="cart-img" alt="">` : ""}</td>
+                <td><span style="font-family: monospace; font-weight: bold; white-space: nowrap;">${escapeHtml(String(item.itemNumber))}</span></td>
+                <td>${escapeHtml(item.description)}</td>
+                <td>${escapeHtml(item.size)}</td>
+                <td>₹${escapeHtml(formatINR(price))}</td>
+                <td><input type="number" class="qty-input" value="${qty}" min="1" onchange="updateQty(${index}, this.value)"></td>
+                <td><strong>₹${escapeHtml(formatINR(itemTotal))}</strong></td>
                 <td class="no-print"><button class="btn-danger" onclick="removeFromCart(${index})">X</button></td>
             `;
             tbody.appendChild(tr);
         });
-        document.getElementById('totalPrice').innerText = grandTotal;
+        document.getElementById('totalPrice').innerText = formatINR(grandTotal);
     }
 
     function removeFromCart(index) {
         quotationCart.splice(index, 1);
+        saveCart();
         renderCart();
     }
 
@@ -754,14 +997,21 @@
             alert("Quotation list is empty!");
             return;
         }
-        
+
         const now = new Date();
         const day = String(now.getDate()).padStart(2, '0');
         const month = String(now.getMonth() + 1).padStart(2, '0');
         const year = now.getFullYear();
         document.getElementById('quotationDate').innerText = `Date: ${day}/${month}/${year}`;
-        
+
         window.print();
+    }
+
+    function csvField(value) {
+        let s = String(value == null ? "" : value).replace(/(\r\n|\n|\r)/gm, " ");
+        // Excel formula injection se bachav
+        if (/^[=+\-@]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
     }
 
     function exportToExcel() {
@@ -772,17 +1022,18 @@
 
         let csv = "\uFEFF";
         csv += "AMASS HANDICRAFTS - QUOTATION REPORT\n\n";
-        csv += "Item Number,Description,Size,Price (INR),Quantity,Total Amount (INR)\n";
+        csv += ["Item Number","Description","Size","Price (INR)","Quantity","Total Amount (INR)"].map(csvField).join(",") + "\n";
 
         let grandTotal = 0;
         quotationCart.forEach(item => {
-            let cleanDesc = item.description.replace(/"/g, '""').replace(/(\r\n|\n|\r)/gm, " ");
-            let itemTotal = item.price * item.qty;
+            const price = Number(item.price) || 0;
+            const qty = Math.max(1, parseInt(item.qty, 10) || 1);
+            let itemTotal = price * qty;
             grandTotal += itemTotal;
-            csv += `"="\`"${String(item.itemNumber)}"""\","${cleanDesc}","${item.size}",${item.price},${item.qty},${itemTotal}\n`;
+            csv += [String(item.itemNumber), item.description, item.size, price, qty, itemTotal].map(csvField).join(",") + "\n";
         });
 
-        csv += `\n,,,,Grand Total,${grandTotal}\n`;
+        csv += "\n" + ["","","","","Grand Total",grandTotal].map(csvField).join(",") + "\n";
 
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -792,8 +1043,10 @@
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        URL.revokeObjectURL(url);
     }
 </script>
+
 
 </body>
 </html>
