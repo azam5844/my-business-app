@@ -1096,15 +1096,20 @@
         }
 
         let existing = quotationCart.find(item => normalizeItemNo(item.itemNumber) === normalizeItemNo(currentSearchedProduct.itemNumber));
+        let statusMessage;
         if(existing) {
-            existing.qty += qtyVal;
+            // Set (replace) quantity to the selected value — do not add to
+            // the existing quantity, otherwise re-adding doubles it (2+2=4).
+            Object.assign(existing, currentSearchedProduct, { qty: qtyVal });
+            statusMessage = "✔️ Quantity updated to " + qtyVal + " in Quotation list!";
         } else {
             let cartItem = { ...currentSearchedProduct, qty: qtyVal };
             quotationCart.push(cartItem);
+            statusMessage = "✔️ Added to Quotation list!";
         }
         saveCart();
         renderCart();
-        alert("✔️ Added to Quotation list!");
+        alert(statusMessage);
     }
 
     function updateQty(index, newQty) {
