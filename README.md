@@ -115,7 +115,10 @@ zeros. The code below now stores item numbers (and buyer phone/PIN/GST) as
 text, so zeros are preserved. **Replace the Apps Script code once more and
 deploy a new version** for this fix to take effect. Products already saved
 with lost zeros cannot be recovered automatically — open the product with
-Edit, type the item number with its zeros again, and save.
+Edit, type the item number with its zeros again, and save. The item number
+field is editable in Edit; changing it renames the product (the old number
+is removed, no duplicate row is created). **This rename support also needs
+the code below deployed as a new version.**
 
 Note: the code below reads/writes the existing product tab as before
 (itemNumber, photo, description, size, price) — old product data will not
@@ -217,7 +220,10 @@ function normalizeItemNo_(v) {
 
 // Find the existing row by keyField (product: normalized itemNumber,
 // buyer: id); update it if found, otherwise add a new row.
-function upsert_(sheet, fields, keyField, normalizeKey, obj) {
+// lookupValue (optional) is the OLD key to find the row by when the
+// key itself is being renamed (e.g. item number 1234 -> 0001234):
+// the old row is updated in place instead of a duplicate being added.
+function upsert_(sheet, fields, keyField, normalizeKey, obj, lookupValue) {
   var values = sheet.getDataRange().getValues();
   var first = values.length ? values[0].map(function (v) { return String(v).trim().toLowerCase(); }) : [];
   var isHeader = fields.some(function (f) { return first.indexOf(f.toLowerCase()) > -1; });
@@ -227,7 +233,18 @@ function upsert_(sheet, fields, keyField, normalizeKey, obj) {
     return idx > -1 ? idx : i;
   });
   var keyCol = colIndex[fields.indexOf(keyField)];
-  var wanted = normalizeKey(obj[keyField]);
+  var wanted = normalizeKey(lookupValue != null ? lookupValue : obj[keyField]);
+  var newKey = normalizeKey(obj[keyField]);
+  // Rename onto an existing different row: remove that row first
+  // (the app already warned the user it would be replaced).
+  if (lookupValue != null && wanted !== newKey) {
+    for (var d = values.length - 1; d >= start; d--) {
+      if (normalizeKey(values[d][keyCol]) === newKey) {
+        sheet.deleteRow(d + 1);
+      }
+    }
+    values = sheet.getDataRange().getValues();
+  }
   for (var r = start; r < values.length; r++) {
     if (normalizeKey(values[r][keyCol]) === wanted) {
       fields.forEach(function (f, i) {
@@ -285,7 +302,13 @@ function doPost(e) {
   }
   // Product (old format — no type field)
   if (body.itemNumber != null && String(body.itemNumber).trim() !== '') {
-    upsert_(productSheet_(), PRODUCT_FIELDS, 'itemNumber', normalizeItemNo_, body);
+    // Item-number rename: oldItemNumber tells us which existing row
+    // to update (exact-format changes like 1234 -> 0001234 included,
+    // written back as text so the leading zeros survive).
+    var lookup = (body.oldItemNumber != null &&
+        String(body.oldItemNumber) !== String(body.itemNumber))
+      ? body.oldItemNumber : null;
+    upsert_(productSheet_(), PRODUCT_FIELDS, 'itemNumber', normalizeItemNo_, body, lookup);
     return ContentService.createTextOutput('ok');
   }
   return ContentService.createTextOutput('ignored');
