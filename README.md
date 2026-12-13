@@ -82,3 +82,169 @@ Steps:
 5. Commit/push karo, phir app mein Sync karke test karo.
 
 Jab tak `APP_SECRET` khali hai, app purane tareeke se chalti rahegi (koi chaabi nahi bheji jayegi).
+
+## Buyers + Google Sheet sync (naya Apps Script — ek baar lagana hai)
+
+App mein ab **Buyers** section hai (upar-left ☰ menu → Buyers): buyer add/edit/delete,
+search (naam/phone/city/company), call/WhatsApp button, aur quotation mein buyer
+chunne par print/PDF aur Excel mein buyer ka naam, address, phone, GST aata hai.
+
+Product pehle ki tarah Google Sheet mein save hote hain aur item number search
+chhoti/badi ABC (case) aur aage wale zero (00022 = 22) ki parwah nahi karti —
+phone se save karo, computer se search karo, product mil jayega.
+
+**Buyers dusre phone/computer par bhi dikhen, iske liye ek baar Google Sheet ka
+Apps Script code badalna hoga** (purana code buyers ko nahi samajhta; tab tak
+buyers sirf usi device par rahenge, app ye baat saaf bolegi):
+
+### Steps (phone ya computer, ek hi baar)
+1. Apni Google Sheet kholo (jisme product save hote hain).
+2. Upar menu: **Extensions → Apps Script**.
+3. Wahan jo purana code hai, use poora mita kar neeche wala poora code paste karo.
+4. Upar **Deploy → Manage deployments → Edit (pencil wala nishan) →
+   Version: New version → Deploy** dabao. (URL wahi purana rahega, app mein
+   kuch badalna nahi hai.)
+5. App kholo → ☰ → Buyers → **Sync Cloud** dabao. "Buyers sync ho gaye" aaya
+   matlab ho gaya. Sheet mein apne aap ek **Buyers** naam ki nayi tab ban jayegi.
+
+Dhyan do: neeche wala code product wali purani tab ko waise hi padhta/likhta
+hai (itemNumber, photo, description, size, price) — purana product data nahi
+mitega. Chaabi (secret) lagani ho to code mein `APP_SECRET` mein apni lambi
+chaabi likho aur wahi chaabi `index.html` ke `APP_SECRET` mein bhi likho;
+khali chhoda to bina chaabi chalega jaise abhi chal raha hai.
+
+### Apps Script code (poora copy-paste karo)
+
+```js
+// AMASS HANDICRAFTS — Products + Buyers sync
+// Product: purani tab (pehli tab ya "Products"), columns:
+//   itemNumber | photo | description | size | price | updatedAt
+// Buyers: "Buyers" tab (apne aap ban jayegi), columns:
+//   id | name | company | phone | email | address | city | state |
+//   pin | gst | notes | deleted | updatedAt
+var APP_SECRET = ''; // chaabi lagani ho to yahan lambi chaabi likho
+
+var PRODUCT_FIELDS = ['itemNumber', 'photo', 'description', 'size', 'price', 'updatedAt'];
+var BUYER_FIELDS = ['id', 'name', 'company', 'phone', 'email', 'address',
+  'city', 'state', 'pin', 'gst', 'notes', 'deleted', 'updatedAt'];
+
+function secretOk_(given) {
+  return !APP_SECRET || given === APP_SECRET;
+}
+
+function productSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  return ss.getSheetByName('Products') || ss.getSheets()[0];
+}
+
+function buyerSheet_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var sh = ss.getSheetByName('Buyers');
+  if (!sh) {
+    sh = ss.insertSheet('Buyers');
+    sh.appendRow(BUYER_FIELDS);
+  }
+  return sh;
+}
+
+// Pehli row header hai ya data? Header pehchano, warna saari rows data.
+function readRows_(sheet, fields) {
+  var values = sheet.getDataRange().getValues();
+  if (!values.length) return [];
+  var first = values[0].map(function (v) { return String(v).trim().toLowerCase(); });
+  var isHeader = fields.some(function (f) { return first.indexOf(f.toLowerCase()) > -1; });
+  var start = isHeader ? 1 : 0;
+  var colIndex = fields.map(function (f, i) {
+    var idx = isHeader ? first.indexOf(f.toLowerCase()) : i;
+    return idx > -1 ? idx : i;
+  });
+  var out = [];
+  for (var r = start; r < values.length; r++) {
+    var obj = {};
+    var empty = true;
+    fields.forEach(function (f, i) {
+      var v = values[r][colIndex[i]];
+      if (v !== '' && v != null) empty = false;
+      obj[f] = v == null ? '' : v;
+    });
+    if (!empty) out.push(obj);
+  }
+  return out;
+}
+
+function normalizeItemNo_(v) {
+  return String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '')
+    .replace(/\d+/g, function (d) {
+      var s = d.replace(/^0+/, '');
+      return s === '' ? '0' : s;
+    });
+}
+
+// keyField se purani row dhundho (product: normalized itemNumber,
+// buyer: id), mile to badlo, na mile to nayi row jodo.
+function upsert_(sheet, fields, keyField, normalizeKey, obj) {
+  var values = sheet.getDataRange().getValues();
+  var first = values.length ? values[0].map(function (v) { return String(v).trim().toLowerCase(); }) : [];
+  var isHeader = fields.some(function (f) { return first.indexOf(f.toLowerCase()) > -1; });
+  var start = isHeader ? 1 : 0;
+  var colIndex = fields.map(function (f, i) {
+    var idx = isHeader ? first.indexOf(f.toLowerCase()) : i;
+    return idx > -1 ? idx : i;
+  });
+  var keyCol = colIndex[fields.indexOf(keyField)];
+  var wanted = normalizeKey(obj[keyField]);
+  for (var r = start; r < values.length; r++) {
+    if (normalizeKey(values[r][keyCol]) === wanted) {
+      fields.forEach(function (f, i) {
+        sheet.getRange(r + 1, colIndex[i] + 1).setValue(obj[f] == null ? '' : obj[f]);
+      });
+      return;
+    }
+  }
+  var row = [];
+  fields.forEach(function (f, i) { row[colIndex[i]] = obj[f] == null ? '' : obj[f]; });
+  sheet.appendRow(row);
+}
+
+function jsonOut_(e, data) {
+  var text = JSON.stringify(data);
+  var cb = e && e.parameter && e.parameter.callback;
+  if (cb) {
+    return ContentService.createTextOutput(cb + '(' + text + ');')
+      .setMimeType(ContentService.MimeType.JAVASCRIPT);
+  }
+  return ContentService.createTextOutput(text)
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet(e) {
+  if (!secretOk_(e && e.parameter && e.parameter.secret)) {
+    return ContentService.createTextOutput('unauthorized');
+  }
+  if (e && e.parameter && e.parameter.type === 'buyers') {
+    return jsonOut_(e, readRows_(buyerSheet_(), BUYER_FIELDS));
+  }
+  return jsonOut_(e, readRows_(productSheet_(), PRODUCT_FIELDS));
+}
+
+function doPost(e) {
+  var body = {};
+  try { body = JSON.parse(e.postData.contents); } catch (err) {}
+  if (!secretOk_(body.secret)) {
+    return ContentService.createTextOutput('unauthorized');
+  }
+  if (body.type === 'buyer' && body.buyer && body.buyer.id) {
+    // Delete bhi deleted:true ke saath save hota hai, taaki dusre
+    // device par bhi buyer hat jaye.
+    upsert_(buyerSheet_(), BUYER_FIELDS, 'id',
+      function (v) { return String(v == null ? '' : v); }, body.buyer);
+    return ContentService.createTextOutput('ok');
+  }
+  // Product (purana format — type nahi hota)
+  if (body.itemNumber != null && String(body.itemNumber).trim() !== '') {
+    upsert_(productSheet_(), PRODUCT_FIELDS, 'itemNumber', normalizeItemNo_, body);
+    return ContentService.createTextOutput('ok');
+  }
+  return ContentService.createTextOutput('ignored');
+}
+```
