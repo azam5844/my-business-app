@@ -568,6 +568,36 @@
             });
     }
 
+    // Apply a product save (including an item-number rename) to the
+    // local product list and quotation cart. Renaming removes the old
+    // item number locally and updates the cart entry in place, so no
+    // duplicate product is left behind. Exact-format changes count as
+    // renames too (1234 -> 0001234), so leading zeros can be restored.
+    function applyProductSave(localProducts, cart, oldItemNo, payload) {
+        const newKey = normalizeItemNo(payload.itemNumber);
+        const oldKey = oldItemNo ? normalizeItemNo(oldItemNo) : null;
+        const isRename = !!(oldItemNo && String(oldItemNo) !== String(payload.itemNumber));
+        const result = localProducts.filter(function (p) {
+            const key = normalizeItemNo(p.itemNumber);
+            if (key === newKey) return false; // replaced by payload below
+            if (isRename && oldKey && key === oldKey) return false; // old name gone
+            return true;
+        });
+        result.push(payload);
+        if (isRename && oldKey) {
+            cart.forEach(function (item) {
+                if (normalizeItemNo(item.itemNumber) === oldKey) {
+                    item.itemNumber = payload.itemNumber;
+                    item.description = payload.description;
+                    item.size = payload.size;
+                    item.price = payload.price;
+                    if (payload.photo) item.photo = payload.photo;
+                }
+            });
+        }
+        return { products: result, isRename: isRename };
+    }
+
     // Safe read from localStorage — if data is corrupt, back it up
     // and return an empty list so the app does not get stuck.
     function loadJSON(key, fallback) {
@@ -783,7 +813,9 @@
             return;
         }
 
-        // Warn on duplicate item number (not in edit mode)
+        // Warn on duplicate item number. In edit mode, keeping the same
+        // item (or only changing its exact format, e.g. 1234 -> 0001234)
+        // is not a duplicate; renaming onto a different existing product is.
         const localBefore = loadLocalProducts();
         const dupIdx = localBefore.findIndex(p => normalizeItemNo(p.itemNumber) === normalizeItemNo(itemNumber));
         const isEditingSame = editingItemNo && normalizeItemNo(editingItemNo) === normalizeItemNo(itemNumber);
@@ -815,16 +847,14 @@
                 updatedAt: Date.now()
             };
 
-            let localProducts = loadLocalProducts();
-            let idx = localProducts.findIndex(p => normalizeItemNo(p.itemNumber) === normalizeItemNo(itemNumber));
-            if(idx > -1) {
-                localProducts[idx] = payload;
-            } else {
-                localProducts.push(payload);
-            }
-            const localOk = saveLocalProducts(localProducts);
+            const applied = applyProductSave(loadLocalProducts(), quotationCart, editingItemNo, payload);
+            const localOk = saveLocalProducts(applied.products);
+            if (applied.isRename) { saveCart(); renderCart(); }
 
             const cloudPayload = Object.assign({}, payload);
+            // Rename: tell the Sheet which old row to update, so no
+            // duplicate row is created under the new item number.
+            if (applied.isRename) cloudPayload.oldItemNumber = editingItemNo;
             if (APP_SECRET) cloudPayload.secret = APP_SECRET;
 
             const controller = new AbortController();
@@ -875,7 +905,7 @@
         } else {
             let existingPhoto = currentSearchedProduct ? currentSearchedProduct.photo : "";
             if(!existingPhoto) {
-                let found = localBefore.find(p => normalizeItemNo(p.itemNumber) === normalizeItemNo(itemNumber));
+                let found = localBefore.find(p => normalizeItemNo(p.itemNumber) === normalizeItemNo(editingItemNo || itemNumber));
                 if(found) existingPhoto = found.photo;
             }
             processAndSave(existingPhoto || "");
@@ -886,7 +916,9 @@
         if(!currentSearchedProduct) return;
 
         document.getElementById('itemNumber').value = currentSearchedProduct.itemNumber;
-        document.getElementById('itemNumber').readOnly = true;
+        // Item number stays editable in edit mode — changing it renames
+        // the product (old number is removed, no duplicate is created).
+        document.getElementById('itemNumber').readOnly = false;
         document.getElementById('productDesc').value = currentSearchedProduct.description;
         document.getElementById('productSize').value = currentSearchedProduct.size;
         document.getElementById('productPrice').value = currentSearchedProduct.price;
