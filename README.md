@@ -109,6 +109,14 @@ buyers; until then buyers stay on that one device, and the app says so clearly):
    "Buyers synced!", it worked. A new **Buyers** tab will be created
    in the Sheet automatically.
 
+**Leading zeros fix (item numbers like 0001234):** Google Sheets used to
+convert item numbers such as `0001234` into the number `1234`, losing the
+zeros. The code below now stores item numbers (and buyer phone/PIN/GST) as
+text, so zeros are preserved. **Replace the Apps Script code once more and
+deploy a new version** for this fix to take effect. Products already saved
+with lost zeros cannot be recovered automatically — open the product with
+Edit, type the item number with its zeros again, and save.
+
 Note: the code below reads/writes the existing product tab as before
 (itemNumber, photo, description, size, price) — old product data will not
 be deleted. To add a secret key, put your long key in `APP_SECRET` in the
@@ -129,6 +137,29 @@ var APP_SECRET = ''; // put your long secret key here if you want one
 var PRODUCT_FIELDS = ['itemNumber', 'photo', 'description', 'size', 'price', 'updatedAt'];
 var BUYER_FIELDS = ['id', 'name', 'company', 'phone', 'email', 'address',
   'city', 'state', 'pin', 'gst', 'notes', 'deleted', 'updatedAt'];
+
+// Fields that must stay TEXT in the Sheet. Without this, Sheets converts
+// values like item number 0001234 (or a phone/PIN) into a number and the
+// leading zeros are lost forever.
+var TEXT_FIELDS = { itemNumber: true, id: true, phone: true, pin: true,
+  gst: true, size: true, description: true };
+
+function looksNumeric_(v) {
+  return typeof v === 'string' && /^[+-]?(\d+\.?\d*|\.\d+)$/.test(v.trim());
+}
+
+// Write one cell, forcing text format first when needed so Sheets does
+// not convert the value to a number.
+function writeCell_(sheet, row, col, field, value) {
+  var cell = sheet.getRange(row, col);
+  if (value != null && value !== '' &&
+      (TEXT_FIELDS[field] || looksNumeric_(value))) {
+    cell.setNumberFormat('@');
+    cell.setValue(String(value));
+  } else {
+    cell.setValue(value == null ? '' : value);
+  }
+}
 
 function secretOk_(given) {
   return !APP_SECRET || given === APP_SECRET;
@@ -167,7 +198,9 @@ function readRows_(sheet, fields) {
     fields.forEach(function (f, i) {
       var v = values[r][colIndex[i]];
       if (v !== '' && v != null) empty = false;
-      obj[f] = v == null ? '' : v;
+      // Text fields always come back as strings (itemNumber "0001234"
+      // must not become the number 1234).
+      obj[f] = v == null ? '' : (TEXT_FIELDS[f] ? String(v) : v);
     });
     if (!empty) out.push(obj);
   }
@@ -198,7 +231,7 @@ function upsert_(sheet, fields, keyField, normalizeKey, obj) {
   for (var r = start; r < values.length; r++) {
     if (normalizeKey(values[r][keyCol]) === wanted) {
       fields.forEach(function (f, i) {
-        sheet.getRange(r + 1, colIndex[i] + 1).setValue(obj[f] == null ? '' : obj[f]);
+        writeCell_(sheet, r + 1, colIndex[i] + 1, f, obj[f]);
       });
       return;
     }
@@ -206,6 +239,14 @@ function upsert_(sheet, fields, keyField, normalizeKey, obj) {
   var row = [];
   fields.forEach(function (f, i) { row[colIndex[i]] = obj[f] == null ? '' : obj[f]; });
   sheet.appendRow(row);
+  // appendRow may already have converted text like 0001234 to a number;
+  // rewrite those cells with text format so the zeros survive.
+  var newRow = sheet.getLastRow();
+  fields.forEach(function (f, i) {
+    if (TEXT_FIELDS[f] || looksNumeric_(obj[f])) {
+      writeCell_(sheet, newRow, colIndex[i] + 1, f, obj[f]);
+    }
+  });
 }
 
 function jsonOut_(e, data) {

@@ -962,6 +962,18 @@
     // Merge cloud + local — a local-only product is never
     // silently deleted. If present in both, the newer one
     // (updatedAt) wins; without updatedAt, the cloud copy wins.
+    // When the same item exists with and without leading zeros
+    // (e.g. cloud "1234" vs local "0001234" — Google Sheets used to
+    // strip zeros), keep the exact variant that still has the zeros.
+    function preferExactItemNo(a, b) {
+        const sa = String(a == null ? "" : a).trim();
+        const sb = String(b == null ? "" : b).trim();
+        const hasZero = s => /(^|\D)0\d/.test(s);
+        if (hasZero(sa) && !hasZero(sb)) return sa;
+        if (hasZero(sb) && !hasZero(sa)) return sb;
+        return sa || sb;
+    }
+
     function mergeProducts(cloudData, localData) {
         const map = new Map();
         (Array.isArray(cloudData) ? cloudData : []).forEach(p => {
@@ -978,8 +990,12 @@
                 localOnlyKept++;
             } else {
                 const cloudItem = map.get(key);
+                const exactNo = preferExactItemNo(cloudItem.itemNumber, p.itemNumber);
                 if (Number(p.updatedAt || 0) > Number(cloudItem.updatedAt || 0)) {
+                    p.itemNumber = exactNo;
                     map.set(key, p);
+                } else {
+                    cloudItem.itemNumber = exactNo;
                 }
             }
         });
@@ -1305,6 +1321,16 @@
         return '"' + s.replace(/"/g, '""') + '"';
     }
 
+    // Excel strips leading zeros from plain numbers in CSV
+    // (0001234 -> 1234). The ="..." form keeps them as text.
+    function csvTextField(value) {
+        const s = String(value == null ? "" : value).replace(/(\r\n|\n|\r)/gm, " ");
+        if (/^0\d/.test(s) || /^\+?\d{7,}$/.test(s)) {
+            return '="' + s.replace(/"/g, '""') + '"';
+        }
+        return csvField(s);
+    }
+
     function exportToExcel() {
         if(quotationCart.length === 0) {
             alert("Quotation is empty!");
@@ -1317,7 +1343,7 @@
         if (selBuyer) {
             csv += ["Buyer", selBuyer.name].map(csvField).join(",") + "\n";
             if (selBuyer.company) csv += ["Company", selBuyer.company].map(csvField).join(",") + "\n";
-            if (selBuyer.phone) csv += ["Phone", selBuyer.phone].map(csvField).join(",") + "\n";
+            if (selBuyer.phone) csv += [csvField("Phone"), csvTextField(selBuyer.phone)].join(",") + "\n";
             const addr = buyerAddressLine(selBuyer);
             if (addr) csv += ["Address", addr].map(csvField).join(",") + "\n";
             if (selBuyer.gst) csv += ["GST", selBuyer.gst].map(csvField).join(",") + "\n";
@@ -1331,7 +1357,7 @@
             const qty = Math.max(1, parseInt(item.qty, 10) || 1);
             let itemTotal = price * qty;
             grandTotal += itemTotal;
-            csv += [String(item.itemNumber), item.description, item.size, price, qty, itemTotal].map(csvField).join(",") + "\n";
+            csv += [csvTextField(item.itemNumber), csvField(item.description), csvField(item.size), csvField(price), csvField(qty), csvField(itemTotal)].join(",") + "\n";
         });
 
         csv += "\n" + ["","","","","Grand Total",grandTotal].map(csvField).join(",") + "\n";
