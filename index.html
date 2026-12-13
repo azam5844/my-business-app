@@ -18,6 +18,8 @@
             --border: #1e293b;
         }
 
+        *, *::before, *::after { box-sizing: border-box; }
+        html, body { max-width: 100%; overflow-x: hidden; }
         body { 
             font-family: '-apple-system', BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; 
             background: var(--bg-color); 
@@ -230,7 +232,19 @@
             font-weight: 600;
         }
 
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+        .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; }
+        table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 12px; }
+        @media (max-width: 600px) {
+            body { padding: 10px; }
+            .container { padding: 14px; }
+            .brand-header h1 { font-size: 19px; }
+            table { font-size: 11px; min-width: 520px; }
+            th, td { padding: 6px 5px; }
+            .cart-img { width: 36px; height: 36px; }
+            .qty-input { width: 38px; }
+            .action-btn-group { flex-wrap: wrap; }
+            .action-btn-group button { min-width: 0; }
+        }
         th, td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); vertical-align: middle; }
         th { background: #1a243f; color: var(--text-muted); font-size: 10px; text-transform: uppercase; }
         
@@ -262,7 +276,7 @@
         @media print {
             @page { 
                 size: auto; 
-                margin: 10mm; 
+                margin: 0; 
             }
             body { 
                 background: white; 
@@ -271,7 +285,9 @@
                 margin: 0; 
             }
             .no-print { display: none !important; }
-            .container { background: white; color: black; box-shadow: none; border: none; margin: 0; padding: 0; }
+            .container { background: white; color: black; box-shadow: none; border: none; margin: 0; padding: 10mm; }
+            .table-wrap { overflow: visible; border: none; border-radius: 0; }
+            table { min-width: 0; }
             .brand-header h1 { color: #000; }
             .brand-header p { color: #555; }
             #quotationDate { display: block; color: black; }
@@ -432,6 +448,7 @@
         </div>
         <div id="printBuyerBlock"></div>
 
+        <div class="table-wrap">
         <table>
             <thead>
                 <tr>
@@ -451,6 +468,7 @@
                 </tr>
             </tbody>
         </table>
+        </div>
         
         <div class="total-box">
             <span>Total Amount:</span>
@@ -458,7 +476,7 @@
         </div>
 
         <div class="action-btn-group no-print">
-            <button class="btn-print" onclick="prepareAndPrint()">🖨️ Save PDF</button>
+            <button class="btn-print" onclick="downloadQuotationPdf()">🖨️ Save PDF</button>
             <button class="btn-excel" onclick="exportToExcel()">📊 Export Excel</button>
             <button type="button" onclick="clearCart()" style="background:#ef4444; flex:0 0 auto; width:auto; padding:14px 16px;">🗑️ Clear</button>
         </div>
@@ -498,6 +516,7 @@
     </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzGFDoSa39wpPPcoER77J0NGWhlWmCm_niqTg8UsCcG3skKK_eoIqNxDzCSq4kuEhh9/exec";
 
@@ -1135,12 +1154,24 @@
         renderCart();
     }
 
-    function prepareAndPrint() {
-        if(quotationCart.length === 0) {
+    // ---------- Quotation PDF (real download, no browser footer) ----------
+    // window.print() makes Safari add the site URL, date/time and
+    // "Page 1 of 1" at the bottom. Generating the PDF ourselves with
+    // jsPDF keeps the page clean: only company, buyer, items, total.
+    function pdfSafeText(value) {
+        return String(value == null ? "" : value)
+            .replace(/₹/g, "Rs. ")
+            .replace(/[–—]/g, "-")
+            .replace(/[‘’]/g, "'")
+            .replace(/[“”]/g, '"')
+            .replace(/[^\x00-\xFF]/g, "");
+    }
+
+    function downloadQuotationPdf() {
+        if (quotationCart.length === 0) {
             alert("Quotation list is empty!");
             return;
         }
-
         const now = new Date();
         const day = String(now.getDate()).padStart(2, '0');
         const month = String(now.getMonth() + 1).padStart(2, '0');
@@ -1148,7 +1179,118 @@
         document.getElementById('quotationDate').innerText = `Date: ${day}/${month}/${year}`;
         updatePrintBuyerBlock();
 
-        window.print();
+        if (!window.jspdf || !window.jspdf.jsPDF) {
+            // PDF library could not load (offline/CDN blocked):
+            // fall back to print, @page margin 0 hides the footer.
+            window.print();
+            return;
+        }
+
+        const doc = new window.jspdf.jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+        const pageW = 210, pageH = 297, margin = 12, contentW = pageW - margin * 2;
+        const cols = [
+            { title: "PHOTO", w: 22 }, { title: "ITEM", w: 32 },
+            { title: "DESC", w: 48 }, { title: "SIZE", w: 20 },
+            { title: "PRICE", w: 24 }, { title: "QTY", w: 14 },
+            { title: "TOTAL", w: 26 }
+        ];
+        let y = margin;
+
+        // Header
+        doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+        doc.text(`Date: ${day}/${month}/${year}`, margin, y + 4);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(19);
+        doc.text("AMASS HANDICRAFTS", pageW / 2, y + 6, { align: "center" });
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.setTextColor(90);
+        doc.text("OFFICIAL QUOTATION & INVOICE SUMMARY", pageW / 2, y + 12, { align: "center" });
+        doc.setTextColor(0);
+        y += 16;
+        doc.setDrawColor(99, 102, 241); doc.setLineWidth(0.6);
+        doc.line(margin, y, margin + contentW, y);
+        y += 7;
+
+        // Buyer block (only if a buyer is selected)
+        const buyer = getSelectedBuyer();
+        if (buyer) {
+            doc.setFontSize(10.5);
+            const lines = [];
+            lines.push("Buyer: " + pdfSafeText(buyer.name) + (buyer.company ? " - " + pdfSafeText(buyer.company) : ""));
+            const addr = buyerAddressLine(buyer);
+            if (addr) lines.push(pdfSafeText(addr));
+            const contact = [buyer.phone ? "Phone: " + buyer.phone : "", buyer.gst ? "GST: " + buyer.gst : ""]
+                .filter(Boolean).join("  |  ");
+            if (contact) lines.push(pdfSafeText(contact));
+            lines.forEach(line => {
+                doc.splitTextToSize(line, contentW).forEach(part => { doc.text(part, margin, y); y += 5; });
+            });
+            y += 3;
+        }
+
+        function drawTableHeader() {
+            doc.setFillColor(238, 238, 238);
+            doc.rect(margin, y, contentW, 8, "F");
+            doc.setFont("helvetica", "bold"); doc.setFontSize(9);
+            let x = margin;
+            cols.forEach(col => { doc.text(col.title, x + 1.5, y + 5.4); x += col.w; });
+            doc.setDrawColor(0); doc.setLineWidth(0.25);
+            doc.rect(margin, y, contentW, 8);
+            y += 8;
+            doc.setFont("helvetica", "normal"); doc.setFontSize(10);
+        }
+
+        drawTableHeader();
+        let grandTotal = 0;
+        quotationCart.forEach(item => {
+            const price = Number(item.price) || 0;
+            const qty = Math.max(1, parseInt(item.qty, 10) || 1);
+            const itemTotal = price * qty;
+            grandTotal += itemTotal;
+            const src = safePhotoSrc(item.photo);
+            const hasPhoto = src.startsWith("data:image/");
+            const cells = [
+                "", pdfSafeText(item.itemNumber), pdfSafeText(item.description),
+                pdfSafeText(item.size), "Rs. " + formatINR(price),
+                String(qty), "Rs. " + formatINR(itemTotal)
+            ];
+            const wrapped = cells.map((text, i) =>
+                i === 0 ? [] : doc.splitTextToSize(text, cols[i].w - 3));
+            const textH = Math.max(...wrapped.map(l => l.length), 1) * 4.4 + 4;
+            const rowH = Math.max(textH, hasPhoto ? 21 : 10);
+
+            if (y + rowH > pageH - margin) {
+                doc.addPage();
+                y = margin;
+                drawTableHeader();
+            }
+
+            let x = margin;
+            cols.forEach((col, i) => {
+                doc.rect(x, y, col.w, rowH);
+                if (i === 0 && hasPhoto) {
+                    try {
+                        const fmt = src.startsWith("data:image/png") ? "PNG" : "JPEG";
+                        doc.addImage(src, fmt, x + 2, y + 2, col.w - 4, rowH - 4, undefined, "FAST");
+                    } catch (e) { /* broken photo: leave cell blank */ }
+                } else if (i > 0) {
+                    if (i === 1 || i === 6) doc.setFont("helvetica", "bold");
+                    wrapped[i].forEach((line, li) => doc.text(line, x + 1.5, y + 5.4 + li * 4.4));
+                    doc.setFont("helvetica", "normal");
+                }
+                x += col.w;
+            });
+            y += rowH;
+        });
+
+        // Total box
+        if (y + 16 > pageH - margin) { doc.addPage(); y = margin; }
+        y += 5;
+        doc.setLineWidth(0.4);
+        doc.roundedRect(margin, y, contentW, 12, 2, 2);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(12);
+        doc.text("Total Amount:", margin + 4, y + 8);
+        doc.text("Rs. " + formatINR(grandTotal), margin + contentW - 4, y + 8, { align: "right" });
+
+        doc.save(`AMASS-Quotation-${year}-${month}-${day}.pdf`);
     }
 
     function csvField(value) {
