@@ -290,6 +290,32 @@
             .qty-input { border: none; background: transparent; color: black; font-weight: bold; text-align: left; -webkit-appearance: none; margin: 0; }
             .total-box { background: white; color: black; border: 1px solid #000; }
         }
+
+        /* Hamburger + drawer */
+        .hamburger-btn { position: fixed; top: 14px; left: 14px; z-index: 9000; width: 46px; height: 46px; padding: 0; border-radius: 12px; font-size: 22px; line-height: 1; background: #131c31; border: 1px solid var(--border); color: var(--text-main); box-shadow: 0 6px 18px rgba(0,0,0,0.5); }
+        .drawer-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.55); z-index: 9001; display: none; }
+        .drawer { position: fixed; top: 0; left: 0; height: 100%; width: 270px; max-width: 82vw; background: #0f1729; border-right: 1px solid var(--border); z-index: 9002; transform: translateX(-105%); transition: transform 0.25s ease; padding: 20px 16px; box-sizing: border-box; overflow-y: auto; }
+        .drawer.open { transform: translateX(0); }
+        .drawer h3 { margin: 4px 0 4px; color: var(--primary); font-size: 17px; }
+        .drawer p { margin: 0 0 18px; color: var(--text-muted); font-size: 12px; }
+        .drawer-item { width: 100%; text-align: left; background: transparent; box-shadow: none; padding: 14px 12px; font-size: 15px; border-radius: 10px; color: var(--text-main); }
+        .drawer-item.active { background: #1e293b; color: var(--primary); }
+        .app-header { padding-left: 60px; padding-right: 60px; }
+        select { width: 100%; padding: 12px; border: 2px solid var(--border); border-radius: 10px; box-sizing: border-box; font-size: 16px; background: #0b0f19; color: var(--text-main); }
+        .buyer-card { border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 12px; background: #0b0f19; }
+        .buyer-card .b-name { font-weight: 800; font-size: 16px; }
+        .buyer-card .b-sub { color: var(--text-muted); font-size: 13px; margin-top: 2px; line-height: 1.5; word-break: break-word; }
+        .buyer-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+        .buyer-actions a, .buyer-actions button { flex: 1; min-width: 70px; text-align: center; padding: 10px 6px; font-size: 13px; font-weight: 700; border-radius: 8px; text-decoration: none; box-shadow: none; width: auto; }
+        .btn-call { background: #1d4ed8; color: #fff; }
+        .btn-wa { background: #128c4a; color: #fff; }
+        .btn-bedit { background: linear-gradient(135deg,#d97706,#fbbf24); color: #0b0f19; }
+        .btn-bdel { background: #ef4444; color: #fff; }
+        #printBuyerBlock { display: none; text-align: left; margin-bottom: 14px; font-size: 13px; line-height: 1.5; }
+        @media print {
+            .hamburger-btn, .drawer, .drawer-overlay { display: none !important; }
+            #printBuyerBlock.has-buyer { display: block; color: #000; }
+        }
     </style>
 </head>
 <body>
@@ -306,13 +332,24 @@
     </div>
 </div>
 
-<div class="app-header no-print">
+
+<button type="button" class="hamburger-btn no-print" onclick="openDrawer()" aria-label="Menu">☰</button>
+<div id="drawerOverlay" class="drawer-overlay no-print" onclick="closeDrawer()"></div>
+<nav id="drawer" class="drawer no-print">
+    <h3>AMASS HANDICRAFTS</h3>
+    <p>Business Manager</p>
+    <button type="button" class="drawer-item" id="drawerHome" onclick="showMainView()">📦 Products / Quotation</button>
+    <button type="button" class="drawer-item" id="drawerBuyers" onclick="showBuyersView()">👥 Buyers</button>
+    <button type="button" class="drawer-item" onclick="closeDrawer(); logout();">🔒 Logout</button>
+</nav>
+
+<div class="app-header no-print" id="appHeader">
     <h1>🚀 AMASS HANDICRAFTS</h1>
     <p>Cloud Synchronized Business Manager</p>
     <button type="button" onclick="logout()" style="width:auto; margin-top:12px; padding:8px 18px; font-size:13px; background:rgba(255,255,255,0.18); box-shadow:none;">🔒 Logout</button>
 </div>
 
-<div class="nav-tabs no-print">
+<div class="nav-tabs no-print" id="navTabs">
     <button class="tab-btn active" onclick="switchTab('entry', event)">➕ Add Product</button>
     <button class="tab-btn" onclick="switchTab('search', event)">🔍 Search & Add</button>
     <button class="tab-btn" onclick="switchTab('quotation', event)">📄 Quotation</button>
@@ -387,6 +424,14 @@
             <p>Official Quotation & Invoice Summary</p>
         </div>
 
+        <div class="form-group no-print">
+            <label>Buyer Chuno (Quotation ke liye — optional)</label>
+            <select id="quotationBuyer" onchange="onQuotationBuyerChange()">
+                <option value="">— Koi buyer nahi —</option>
+            </select>
+        </div>
+        <div id="printBuyerBlock"></div>
+
         <table>
             <thead>
                 <tr>
@@ -417,6 +462,39 @@
             <button class="btn-excel" onclick="exportToExcel()">📊 Export Excel</button>
             <button type="button" onclick="clearCart()" style="background:#ef4444; flex:0 0 auto; width:auto; padding:14px 16px;">🗑️ Clear</button>
         </div>
+    </div>
+</div>
+
+
+<div id="view-buyers" class="no-print" style="display:none;">
+    <div class="container">
+        <h2>
+            <span>👥 Buyers (<span id="buyerCount">0</span>)</span>
+            <button type="button" class="btn-sync" onclick="syncBuyers(true)">🔄 Sync Cloud</button>
+        </h2>
+        <div class="form-group search-box" style="margin-bottom:6px;">
+            <input type="text" id="buyerSearch" placeholder="Buyer search karo — naam, phone, city, company..." oninput="renderBuyers()">
+        </div>
+        <div id="buyerSyncMsg" class="loading-msg" style="display:none;"></div>
+        <div id="buyerList" style="margin-top:14px;"></div>
+    </div>
+    <div class="container">
+        <h2 id="buyerFormTitle">➕ Naya Buyer Add Karo</h2>
+        <form id="buyerForm">
+            <div class="form-group"><label>Buyer ka Naam *</label><input type="text" id="bName" required placeholder="e.g. Rahul Sharma"></div>
+            <div class="form-group"><label>Company / Shop ka Naam</label><input type="text" id="bCompany" placeholder="e.g. Sharma Handicrafts"></div>
+            <div class="form-group"><label>Phone / WhatsApp *</label><input type="tel" id="bPhone" required placeholder="e.g. 9876543210"></div>
+            <div class="form-group"><label>Email</label><input type="email" id="bEmail" placeholder="e.g. buyer@gmail.com"></div>
+            <div class="form-group"><label>Address</label><textarea id="bAddress" rows="2" placeholder="Poora address..."></textarea></div>
+            <div class="form-group"><label>City</label><input type="text" id="bCity" placeholder="e.g. Moradabad"></div>
+            <div class="form-group"><label>State</label><input type="text" id="bState" placeholder="e.g. Uttar Pradesh"></div>
+            <div class="form-group"><label>PIN Code</label><input type="text" id="bPin" inputmode="numeric" placeholder="e.g. 244001"></div>
+            <div class="form-group"><label>GST Number</label><input type="text" id="bGst" placeholder="e.g. 09ABCDE1234F1Z5" style="text-transform:uppercase;"></div>
+            <div class="form-group"><label>Notes</label><textarea id="bNotes" rows="2" placeholder="Koi khaas baat..."></textarea></div>
+            <button type="submit" id="buyerSaveBtn">☁️ Buyer Save Karo (Cloud & Local)</button>
+            <button type="button" id="buyerCancelEdit" onclick="resetBuyerForm()" style="display:none; margin-top:10px; background:#334155;">✖️ Edit Cancel Karo</button>
+        </form>
+        <div id="buyerMsg" class="success-msg"></div>
     </div>
 </div>
 
@@ -457,8 +535,18 @@
         return Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     }
 
+    // Item number ko ek jaise roop mein badalna: chhoti/badi ABC
+    // (case) ka farak nahi, beech ke space nahi, aur number ke aage
+    // wale zero (00022 / AMSH-00136) bhi farak nahi dalte.
     function normalizeItemNo(v) {
-        return String(v == null ? "" : v).trim().toLowerCase();
+        return String(v == null ? "" : v)
+            .trim()
+            .toUpperCase()
+            .replace(/\s+/g, '')
+            .replace(/\d+/g, function (digits) {
+                const stripped = digits.replace(/^0+/, '');
+                return stripped === '' ? '0' : stripped;
+            });
     }
 
     // localStorage se surakshit padhna — data kharab ho to backup
@@ -515,6 +603,7 @@
     }
 
     function logout() {
+        if (typeof closeDrawer === 'function') closeDrawer();
         sessionStorage.removeItem('amassAuthenticated');
         sessionStorage.removeItem('amassAuthUntil');
         document.getElementById('authPassword').value = "";
@@ -541,6 +630,8 @@
             sessionStorage.setItem('amassAuthUntil', String(Date.now() + SESSION_HOURS * 60 * 60 * 1000));
             errorDiv.innerText = "";
             showApp();
+            syncCloudDataSilent();
+            syncBuyers(false);
         } else {
             errorDiv.innerText = "❌ Incorrect Password! Please try again.";
             document.getElementById('authPassword').value = "";
@@ -561,7 +652,46 @@
         }
     }
 
+    let currentTab = 'entry';
+    let currentView = 'main';
+
+    function openDrawer() {
+        document.getElementById('drawer').classList.add('open');
+        document.getElementById('drawerOverlay').style.display = 'block';
+        document.getElementById('drawerHome').classList.toggle('active', currentView === 'main');
+        document.getElementById('drawerBuyers').classList.toggle('active', currentView === 'buyers');
+    }
+
+    function closeDrawer() {
+        document.getElementById('drawer').classList.remove('open');
+        document.getElementById('drawerOverlay').style.display = 'none';
+    }
+
+    function showMainView() {
+        currentView = 'main';
+        closeDrawer();
+        document.getElementById('view-buyers').style.display = 'none';
+        document.getElementById('appHeader').style.display = '';
+        document.getElementById('navTabs').style.display = '';
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.getElementById('tab-' + currentTab).classList.add('active');
+    }
+
+    function showBuyersView() {
+        currentView = 'buyers';
+        closeDrawer();
+        document.getElementById('appHeader').style.display = 'none';
+        document.getElementById('navTabs').style.display = 'none';
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.getElementById('view-buyers').style.display = 'block';
+        renderBuyers();
+        syncBuyers(false);
+        window.scrollTo(0, 0);
+    }
+
     function switchTab(tabName, event) {
+        currentTab = tabName;
+        if (currentView !== 'main') showMainView();
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
         document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
 
@@ -607,6 +737,13 @@
             sessionStorage.removeItem('amassAuthUntil');
         }
         restoreCart();
+        renderBuyers();
+        populateBuyerSelect();
+        updatePrintBuyerBlock();
+        if (isSessionValid()) {
+            syncCloudDataSilent();
+            syncBuyers(false);
+        }
     });
 
     // ---------- Product save ----------
@@ -752,7 +889,9 @@
     }
 
     // ---------- Cloud fetch (JSONP + 15s timeout) ----------
-    function fetchCloudProducts() {
+    let lastProductSyncAt = 0;
+
+    function fetchCloudJSONP(extraParams) {
         return new Promise((resolve, reject) => {
             const callbackName = 'jsonp_cb_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
             const script = document.createElement('script');
@@ -775,7 +914,7 @@
                 resolve(data);
             };
 
-            let url = SCRIPT_URL + '?callback=' + callbackName + '&t=' + Date.now();
+            let url = SCRIPT_URL + '?callback=' + callbackName + '&t=' + Date.now() + (extraParams || '');
             if (APP_SECRET) url += '&secret=' + encodeURIComponent(APP_SECRET);
             script.src = url;
             script.onerror = function() {
@@ -788,6 +927,17 @@
             };
             document.body.appendChild(script);
         });
+    }
+
+    function fetchCloudProducts() {
+        return fetchCloudJSONP('').then(data => {
+            lastProductSyncAt = Date.now();
+            return data;
+        });
+    }
+
+    function fetchCloudBuyers() {
+        return fetchCloudJSONP('&type=buyers');
     }
 
     // Cloud + local ko jodna (merge) — local-only product kabhi
@@ -870,37 +1020,30 @@
 
         let allProducts = loadLocalProducts();
 
-        try {
-            const cloudData = await fetchCloudProducts();
-            if (Array.isArray(cloudData)) {
-                const result = mergeProducts(cloudData, allProducts);
-                allProducts = result.merged;
-                saveLocalProducts(allProducts);
+        // Dusre phone/computer se save kiya product bhi mile, isliye
+        // search se pehle cloud (Google Sheet) se taaza data lao —
+        // bas agar abhi-abhi (30 second ke andar) sync hua ho to nahi.
+        if (Date.now() - lastProductSyncAt > 30000) {
+            try {
+                const cloudData = await fetchCloudProducts();
+                if (Array.isArray(cloudData)) {
+                    const result = mergeProducts(cloudData, allProducts);
+                    allProducts = result.merged;
+                    saveLocalProducts(allProducts);
+                }
+            } catch(err) {
+                console.log("Cloud fetch error during search — local data se search hoga");
             }
-        } catch(err) {
-            console.log("Cloud fetch error during search — local data se search hoga");
-        } finally {
-            loadingDiv.style.display = "none";
         }
+        loadingDiv.style.display = "none";
 
         if(!allProducts || allProducts.length === 0) {
             alert("No products found in database!");
             return;
         }
 
-        const cleanQuery = rawQuery.toLowerCase().replace(/\s+/g, '');
-        const numericQuery = rawQuery.replace(/^0+/, '').toLowerCase();
-
-        const found = allProducts.find(p => {
-            const itemNo = String(p.itemNumber || "").trim();
-            const cleanItem = itemNo.toLowerCase().replace(/\s+/g, '');
-            const numericItem = itemNo.replace(/^0+/, '').toLowerCase();
-
-            if (cleanItem === cleanQuery) return true;
-            if (numericItem !== "" && numericQuery !== "" && numericItem === numericQuery) return true;
-
-            return false;
-        });
+        const wanted = normalizeItemNo(rawQuery);
+        const found = allProducts.find(p => normalizeItemNo(p.itemNumber) === wanted);
 
         if(found) {
             currentSearchedProduct = found;
@@ -1003,6 +1146,7 @@
         const month = String(now.getMonth() + 1).padStart(2, '0');
         const year = now.getFullYear();
         document.getElementById('quotationDate').innerText = `Date: ${day}/${month}/${year}`;
+        updatePrintBuyerBlock();
 
         window.print();
     }
@@ -1021,7 +1165,17 @@
         }
 
         let csv = "\uFEFF";
-        csv += "AMASS HANDICRAFTS - QUOTATION REPORT\n\n";
+        csv += "AMASS HANDICRAFTS - QUOTATION REPORT\n";
+        const selBuyer = getSelectedBuyer();
+        if (selBuyer) {
+            csv += ["Buyer", selBuyer.name].map(csvField).join(",") + "\n";
+            if (selBuyer.company) csv += ["Company", selBuyer.company].map(csvField).join(",") + "\n";
+            if (selBuyer.phone) csv += ["Phone", selBuyer.phone].map(csvField).join(",") + "\n";
+            const addr = buyerAddressLine(selBuyer);
+            if (addr) csv += ["Address", addr].map(csvField).join(",") + "\n";
+            if (selBuyer.gst) csv += ["GST", selBuyer.gst].map(csvField).join(",") + "\n";
+        }
+        csv += "\n";
         csv += ["Item Number","Description","Size","Price (INR)","Quantity","Total Amount (INR)"].map(csvField).join(",") + "\n";
 
         let grandTotal = 0;
@@ -1044,6 +1198,285 @@
         link.click();
         document.body.removeChild(link);
         URL.revokeObjectURL(url);
+    }
+
+    // ============================================================
+    // BUYERS (Clients) — localStorage + Google Sheet cloud sync
+    // Cloud par type:"buyer" bhejta hai. Jab tak naya Apps Script
+    // code Sheet mein nahi lagta, buyers sirf is device par rahenge
+    // aur app ye baat saaf bolegi (jhootha success nahi).
+    // ============================================================
+    let editingBuyerId = null;
+    let buyersCloudOk = null; // null = pata nahi, true/false = check ho gaya
+
+    function loadBuyers() {
+        const list = loadJSON('amassBuyers', []);
+        return Array.isArray(list) ? list.filter(b => b && b.id) : [];
+    }
+
+    function saveBuyers(list) {
+        return saveJSON('amassBuyers', list);
+    }
+
+    function visibleBuyers(list) {
+        return (list || loadBuyers()).filter(b => !b.deleted);
+    }
+
+    // Buyer search: naam, company, phone, city, state, GST —
+    // chhoti/badi ABC ka farak nahi, aadha shabd bhi chalega.
+    function filterBuyers(list, query) {
+        const q = String(query || "").trim().toLowerCase();
+        const visible = (list || []).filter(b => b && !b.deleted);
+        if (!q) return visible;
+        return visible.filter(b =>
+            [b.name, b.company, b.phone, b.city, b.state, b.gst, b.email]
+                .some(v => String(v || "").toLowerCase().includes(q))
+        );
+    }
+
+    // Cloud + local buyers jodna — id se, naya (updatedAt) jeetega.
+    // Delete wale (deleted:true) bhi rehte hain taaki delete dusre
+    // device par bhi ho jaye.
+    function mergeBuyers(cloudData, localData) {
+        const map = new Map();
+        (Array.isArray(cloudData) ? cloudData : []).forEach(b => {
+            if (b && b.id) map.set(String(b.id), b);
+        });
+        let localOnlyKept = 0;
+        (Array.isArray(localData) ? localData : []).forEach(b => {
+            if (!b || !b.id) return;
+            const key = String(b.id);
+            if (!map.has(key)) { map.set(key, b); localOnlyKept++; }
+            else if (Number(b.updatedAt || 0) > Number(map.get(key).updatedAt || 0)) map.set(key, b);
+        });
+        return { merged: Array.from(map.values()), localOnlyKept: localOnlyKept };
+    }
+
+    function isBuyerCloudData(data) {
+        // Purana Apps Script type=buyers par bhi products bhej deta
+        // hai (itemNumber wale) — use buyers mat samjho.
+        if (!Array.isArray(data)) return false;
+        return data.every(b => b && b.id && b.name != null && b.itemNumber == null);
+    }
+
+    function buyerAddressLine(b) {
+        return [b.address, b.city, b.state, b.pin].map(v => String(v || "").trim()).filter(Boolean).join(", ");
+    }
+
+    function postBuyerToCloud(action, buyer) {
+        const payload = { type: "buyer", action: action, buyer: buyer };
+        if (APP_SECRET) payload.secret = APP_SECRET;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        return fetch(SCRIPT_URL, {
+            method: "POST",
+            mode: "no-cors",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+        }).then(() => clearTimeout(timer)).catch(err => { clearTimeout(timer); throw err; });
+    }
+
+    async function syncBuyers(showMessage) {
+        const msgDiv = document.getElementById('buyerSyncMsg');
+        if (showMessage && msgDiv) {
+            msgDiv.style.display = "block";
+            msgDiv.innerText = "🔄 Buyers cloud se la raha hun...";
+        }
+        try {
+            const cloudData = await fetchCloudBuyers();
+            if (isBuyerCloudData(cloudData)) {
+                buyersCloudOk = true;
+                const result = mergeBuyers(cloudData, loadBuyers());
+                saveBuyers(result.merged);
+                renderBuyers();
+                populateBuyerSelect();
+                if (showMessage && msgDiv) {
+                    msgDiv.innerText = "✨ Buyers sync ho gaye! Total buyers: " + visibleBuyers(result.merged).length;
+                }
+            } else {
+                buyersCloudOk = false;
+                if (showMessage && msgDiv) {
+                    msgDiv.innerText = "⚠️ Buyers abhi sirf is device par save hain. Dusre phone/computer par dikhne ke liye Google Sheet mein naya Apps Script code lagana hoga (README mein steps hain).";
+                }
+            }
+        } catch (err) {
+            if (showMessage && msgDiv) {
+                msgDiv.innerText = "❌ Buyers sync nahi ho paya — internet check karke dobara try karo.";
+            }
+        }
+    }
+
+    function renderBuyers() {
+        const listEl = document.getElementById('buyerList');
+        if (!listEl) return;
+        const all = loadBuyers();
+        const query = document.getElementById('buyerSearch') ? document.getElementById('buyerSearch').value : "";
+        const shown = filterBuyers(all, query)
+            .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+        document.getElementById('buyerCount').innerText = String(visibleBuyers(all).length);
+        if (shown.length === 0) {
+            listEl.innerHTML = '<p style="text-align:center; color:var(--text-muted); padding:18px;">' +
+                (visibleBuyers(all).length === 0
+                    ? 'Abhi koi buyer nahi hai. Neeche wala form bhar kar pehla buyer add karo.'
+                    : 'Is search se koi buyer nahi mila.') + '</p>';
+            return;
+        }
+        listEl.innerHTML = "";
+        shown.forEach(b => {
+            const phoneDigits = String(b.phone || "").replace(/[^\d+]/g, "");
+            const waDigits = phoneDigits.replace(/^\+/, "");
+            const card = document.createElement('div');
+            card.className = 'buyer-card';
+            let sub = "";
+            if (b.company) sub += '<div class="b-sub">🏢 ' + escapeHtml(b.company) + '</div>';
+            if (b.phone) sub += '<div class="b-sub">📱 ' + escapeHtml(b.phone) + '</div>';
+            const addr = buyerAddressLine(b);
+            if (addr) sub += '<div class="b-sub">📍 ' + escapeHtml(addr) + '</div>';
+            if (b.email) sub += '<div class="b-sub">✉️ ' + escapeHtml(b.email) + '</div>';
+            if (b.gst) sub += '<div class="b-sub">🧾 GST: ' + escapeHtml(b.gst) + '</div>';
+            if (b.notes) sub += '<div class="b-sub">📝 ' + escapeHtml(b.notes) + '</div>';
+            card.innerHTML =
+                '<div class="b-name">' + escapeHtml(b.name) + '</div>' + sub +
+                '<div class="buyer-actions">' +
+                (phoneDigits ? '<a class="btn-call" href="tel:' + escapeHtml(phoneDigits) + '">📞 Call</a>' : '') +
+                (waDigits ? '<a class="btn-wa" target="_blank" rel="noopener" href="https://wa.me/' + escapeHtml(waDigits) + '">💬 WhatsApp</a>' : '') +
+                '<button type="button" class="btn-bedit" onclick="editBuyer(\'' + escapeHtml(String(b.id)) + '\')">✏️ Edit</button>' +
+                '<button type="button" class="btn-bdel" onclick="deleteBuyer(\'' + escapeHtml(String(b.id)) + '\')">🗑️ Delete</button>' +
+                '</div>';
+            listEl.appendChild(card);
+        });
+    }
+
+    function resetBuyerForm() {
+        editingBuyerId = null;
+        document.getElementById('buyerForm').reset();
+        document.getElementById('buyerFormTitle').innerText = "➕ Naya Buyer Add Karo";
+        document.getElementById('buyerSaveBtn').innerText = "☁️ Buyer Save Karo (Cloud & Local)";
+        document.getElementById('buyerCancelEdit').style.display = "none";
+    }
+
+    function editBuyer(id) {
+        const b = loadBuyers().find(x => String(x.id) === String(id));
+        if (!b) return;
+        editingBuyerId = String(b.id);
+        document.getElementById('bName').value = b.name || "";
+        document.getElementById('bCompany').value = b.company || "";
+        document.getElementById('bPhone').value = b.phone || "";
+        document.getElementById('bEmail').value = b.email || "";
+        document.getElementById('bAddress').value = b.address || "";
+        document.getElementById('bCity').value = b.city || "";
+        document.getElementById('bState').value = b.state || "";
+        document.getElementById('bPin').value = b.pin || "";
+        document.getElementById('bGst').value = b.gst || "";
+        document.getElementById('bNotes').value = b.notes || "";
+        document.getElementById('buyerFormTitle').innerText = "✏️ Buyer Edit Karo (" + (b.name || "") + ")";
+        document.getElementById('buyerSaveBtn').innerText = "☁️ Buyer Update Karo (Cloud & Local)";
+        document.getElementById('buyerCancelEdit').style.display = "block";
+        document.getElementById('buyerFormTitle').scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function deleteBuyer(id) {
+        const list = loadBuyers();
+        const b = list.find(x => String(x.id) === String(id));
+        if (!b) return;
+        if (!confirm("Buyer \"" + (b.name || "") + "\" delete kar dun? Ye wapas nahi aayega.")) return;
+        b.deleted = true;
+        b.updatedAt = Date.now();
+        saveBuyers(list);
+        renderBuyers();
+        populateBuyerSelect();
+        postBuyerToCloud("delete", b).catch(() => {});
+    }
+
+    document.getElementById('buyerForm').addEventListener('submit', function (e) {
+        e.preventDefault();
+        const name = document.getElementById('bName').value.trim();
+        const phone = document.getElementById('bPhone').value.trim();
+        if (!name) { alert("Buyer ka naam likho."); return; }
+        if (!phone) { alert("Phone / WhatsApp number likho."); return; }
+        const buyer = {
+            id: editingBuyerId || ('b_' + Date.now() + '_' + Math.floor(Math.random() * 100000)),
+            name: name,
+            company: document.getElementById('bCompany').value.trim(),
+            phone: phone,
+            email: document.getElementById('bEmail').value.trim(),
+            address: document.getElementById('bAddress').value.trim(),
+            city: document.getElementById('bCity').value.trim(),
+            state: document.getElementById('bState').value.trim(),
+            pin: document.getElementById('bPin').value.trim(),
+            gst: document.getElementById('bGst').value.trim().toUpperCase(),
+            notes: document.getElementById('bNotes').value.trim(),
+            deleted: false,
+            updatedAt: Date.now()
+        };
+        const list = loadBuyers();
+        const idx = list.findIndex(x => String(x.id) === String(buyer.id));
+        if (idx > -1) list[idx] = buyer; else list.push(buyer);
+        const localOk = saveBuyers(list);
+        renderBuyers();
+        populateBuyerSelect();
+        const msgDiv = document.getElementById('buyerMsg');
+        resetBuyerForm();
+        postBuyerToCloud("save", buyer).then(() => {
+            msgDiv.innerText = localOk
+                ? (buyersCloudOk === false
+                    ? "✔️ Buyer is device par save ho gaya. Cloud (Google Sheet) par buyers tabhi jayenge jab naya Apps Script code lagega — README dekho."
+                    : "✔️ Buyer save ho gaya aur cloud par bhej diya (confirmation nahi milta — Sync karke check kar sakte ho).")
+                : "⚠️ Cloud par bhej diya, lekin phone mein save nahi ho paya (storage bhari hai).";
+        }).catch(() => {
+            msgDiv.innerText = localOk
+                ? "✔️ Buyer is device par save ho gaya. Cloud par nahi gaya (internet check karo), baad mein Sync kar lena."
+                : "❌ Buyer save nahi ho paya. Internet aur phone storage check karo.";
+        });
+        setTimeout(() => { msgDiv.innerText = ""; }, 8000);
+    });
+
+    // ---------- Quotation mein buyer ----------
+    function getSelectedBuyer() {
+        const sel = document.getElementById('quotationBuyer');
+        const id = sel ? sel.value : "";
+        if (!id) return null;
+        return visibleBuyers().find(b => String(b.id) === String(id)) || null;
+    }
+
+    function populateBuyerSelect() {
+        const sel = document.getElementById('quotationBuyer');
+        if (!sel) return;
+        const previous = sel.value || localStorage.getItem('amassSelectedBuyerId') || "";
+        sel.innerHTML = '<option value="">— Koi buyer nahi —</option>';
+        visibleBuyers()
+            .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
+            .forEach(b => {
+                const opt = document.createElement('option');
+                opt.value = String(b.id);
+                opt.textContent = b.name + (b.city ? " (" + b.city + ")" : "") + (b.phone ? " — " + b.phone : "");
+                sel.appendChild(opt);
+            });
+        if (previous && Array.from(sel.options).some(o => o.value === previous)) sel.value = previous;
+        updatePrintBuyerBlock();
+    }
+
+    function onQuotationBuyerChange() {
+        const sel = document.getElementById('quotationBuyer');
+        try { localStorage.setItem('amassSelectedBuyerId', sel.value || ""); } catch (e) {}
+        updatePrintBuyerBlock();
+    }
+
+    function updatePrintBuyerBlock() {
+        const block = document.getElementById('printBuyerBlock');
+        if (!block) return;
+        const b = getSelectedBuyer();
+        if (!b) { block.innerHTML = ""; block.classList.remove('has-buyer'); return; }
+        let html = '<strong>Buyer:</strong> ' + escapeHtml(b.name);
+        if (b.company) html += ' — ' + escapeHtml(b.company);
+        html += '<br>';
+        const addr = buyerAddressLine(b);
+        if (addr) html += escapeHtml(addr) + '<br>';
+        if (b.phone) html += 'Phone: ' + escapeHtml(b.phone);
+        if (b.gst) html += (b.phone ? ' &nbsp;|&nbsp; ' : '') + 'GST: ' + escapeHtml(b.gst);
+        block.innerHTML = html;
+        block.classList.add('has-buyer');
     }
 </script>
 
