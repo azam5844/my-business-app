@@ -36,93 +36,95 @@ Before public deployment:
 ## Project status
 
 This README describes the current implementation visible in `index.html`. Cloud sync, access control, and data handling should be tested and secured before production use.
-## Security setup (zaroor karo)
+## Security setup (important)
 
-### 1. App password badlo
-Purana password public code mein tha, isliye use badalna zaroori hai.
-Ab code mein password nahi, sirf uska SHA-256 hash (`PASSWORD_HASH`) hai.
+### 1. Change the app password
+The old password was in the public code, so it must be changed.
+The code now holds only its SHA-256 hash (`PASSWORD_HASH`), not the password.
 
-Naya password lagane ke steps:
-1. Koi lamba, guess na hone wala password chuno.
-2. Uska SHA-256 hash banao — phone/computer ke browser console mein ye chalao:
+Steps to set a new password:
+1. Choose a long password that cannot be guessed.
+2. Create its SHA-256 hash — run this in your phone/computer browser console:
    ```js
-   crypto.subtle.digest('SHA-256', new TextEncoder().encode('TUMHARA_NAYA_PASSWORD'))
+   crypto.subtle.digest('SHA-256', new TextEncoder().encode('YOUR_NEW_PASSWORD'))
      .then(b => console.log([...new Uint8Array(b)].map(x => x.toString(16).padStart(2,'0')).join('')))
    ```
-3. `index.html` mein `PASSWORD_HASH = "..."` wali line mein purana hash hata kar naya hash paste karo.
-4. Commit/push karo. Ab purana password kaam nahi karega.
+3. In `index.html`, replace the old hash in the `PASSWORD_HASH = "..."` line with the new hash.
+4. Commit/push. The old password will no longer work.
 
-Note: hash bhi public hai, isliye kamzor password guess ho sakta hai — lamba password rakho.
-Asli suraksha ke liye repo private karna sabse behtar hai.
+Note: the hash is also public, so a weak password could be guessed — use a long password.
+For real security, making the repository private is best.
 
-### 2. Google Sheet (Apps Script) par chaabi lagao
-Abhi Sheet wala link jise mile, wo data dekh/badalsakta hai. Chaabi lagane se sirf app hi data le/de payegi.
+### 2. Add a secret key to the Google Sheet (Apps Script)
+Right now, anyone who gets the Sheet link can view/change the data. Adding a secret key means only the app can read/write data.
 
 Steps:
-1. Google Sheet kholo → Extensions → Apps Script.
-2. Apne `doGet` aur `doPost` ke shuru mein ye check lagao
-   (chaabi apni marzi ki lambi rakho, kisi ko mat batao):
+1. Open the Google Sheet → Extensions → Apps Script.
+2. Add this check at the start of your `doGet` and `doPost`
+   (choose a long key of your own; do not share it with anyone):
    ```js
-   const APP_SECRET = 'YAHAN_APNI_LAMBI_CHAABI_LIKHO';
+   const APP_SECRET = 'YOUR_LONG_SECRET_KEY_HERE';
 
    function secretOk(e, body) {
      const fromGet = e && e.parameter && e.parameter.secret;
      const fromPost = body && body.secret;
      return fromGet === APP_SECRET || fromPost === APP_SECRET;
    }
-   // doGet(e) ke shuru mein:
+   // At the start of doGet(e):
    //   if (!secretOk(e, null)) return ContentService.createTextOutput('unauthorized');
-   // doPost(e) mein body parse karne ke baad:
+   // In doPost(e), after parsing the body:
    //   var body = JSON.parse(e.postData.contents);
    //   if (!secretOk(e, body)) return ContentService.createTextOutput('unauthorized');
    ```
 3. Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy.
-   (URL wahi purana rahega.)
-4. `index.html` mein `const APP_SECRET = "";` mein wahi chaabi likho jo Apps Script mein lagayi hai.
-5. Commit/push karo, phir app mein Sync karke test karo.
+   (The URL stays the same.)
+4. In `index.html`, set `const APP_SECRET = "";` to the same key you set in the Apps Script.
+5. Commit/push, then test by pressing Sync in the app.
 
-Jab tak `APP_SECRET` khali hai, app purane tareeke se chalti rahegi (koi chaabi nahi bheji jayegi).
+While `APP_SECRET` is empty, the app keeps working the old way (no key is sent).
 
-## Buyers + Google Sheet sync (naya Apps Script — ek baar lagana hai)
+## Buyers + Google Sheet sync (new Apps Script — install once)
 
-App mein ab **Buyers** section hai (upar-left ☰ menu → Buyers): buyer add/edit/delete,
-search (naam/phone/city/company), call/WhatsApp button, aur quotation mein buyer
-chunne par print/PDF aur Excel mein buyer ka naam, address, phone, GST aata hai.
+The app now has a **Buyers** section (top-left ☰ menu → Buyers): add/edit/delete
+buyers, search (name/phone/city/company), call/WhatsApp buttons, and when a buyer
+is selected in a quotation, the buyer's name, address, phone and GST appear on
+the print/PDF and Excel export.
 
-Product pehle ki tarah Google Sheet mein save hote hain aur item number search
-chhoti/badi ABC (case) aur aage wale zero (00022 = 22) ki parwah nahi karti —
-phone se save karo, computer se search karo, product mil jayega.
+Products are saved in the Google Sheet as before, and item number search ignores
+capital/small letters (case), spaces and leading zeros (00022 = 22) — save from
+your phone, search from a computer, and the product will be found.
 
-**Buyers dusre phone/computer par bhi dikhen, iske liye ek baar Google Sheet ka
-Apps Script code badalna hoga** (purana code buyers ko nahi samajhta; tab tak
-buyers sirf usi device par rahenge, app ye baat saaf bolegi):
+**For buyers to appear on other phones/computers too, the Google Sheet's
+Apps Script code must be replaced once** (the old code does not understand
+buyers; until then buyers stay on that one device, and the app says so clearly):
 
-### Steps (phone ya computer, ek hi baar)
-1. Apni Google Sheet kholo (jisme product save hote hain).
-2. Upar menu: **Extensions → Apps Script**.
-3. Wahan jo purana code hai, use poora mita kar neeche wala poora code paste karo.
-4. Upar **Deploy → Manage deployments → Edit (pencil wala nishan) →
-   Version: New version → Deploy** dabao. (URL wahi purana rahega, app mein
-   kuch badalna nahi hai.)
-5. App kholo → ☰ → Buyers → **Sync Cloud** dabao. "Buyers sync ho gaye" aaya
-   matlab ho gaya. Sheet mein apne aap ek **Buyers** naam ki nayi tab ban jayegi.
+### Steps (phone or computer, one time only)
+1. Open your Google Sheet (the one where products are saved).
+2. Top menu: **Extensions → Apps Script**.
+3. Delete all the old code there and paste the full code below.
+4. Press **Deploy → Manage deployments → Edit (pencil icon) →
+   Version: New version → Deploy**. (The URL stays the same; nothing
+   needs to change in the app.)
+5. Open the app → ☰ → Buyers → press **Sync Cloud**. If you see
+   "Buyers synced!", it worked. A new **Buyers** tab will be created
+   in the Sheet automatically.
 
-Dhyan do: neeche wala code product wali purani tab ko waise hi padhta/likhta
-hai (itemNumber, photo, description, size, price) — purana product data nahi
-mitega. Chaabi (secret) lagani ho to code mein `APP_SECRET` mein apni lambi
-chaabi likho aur wahi chaabi `index.html` ke `APP_SECRET` mein bhi likho;
-khali chhoda to bina chaabi chalega jaise abhi chal raha hai.
+Note: the code below reads/writes the existing product tab as before
+(itemNumber, photo, description, size, price) — old product data will not
+be deleted. To add a secret key, put your long key in `APP_SECRET` in the
+code and the same key in `APP_SECRET` in `index.html`; leave it empty to
+keep working without a key, as it does now.
 
-### Apps Script code (poora copy-paste karo)
+### Apps Script code (copy-paste the whole thing)
 
 ```js
 // AMASS HANDICRAFTS — Products + Buyers sync
-// Product: purani tab (pehli tab ya "Products"), columns:
+// Products: existing tab (first tab or "Products"), columns:
 //   itemNumber | photo | description | size | price | updatedAt
-// Buyers: "Buyers" tab (apne aap ban jayegi), columns:
+// Buyers: "Buyers" tab (created automatically), columns:
 //   id | name | company | phone | email | address | city | state |
 //   pin | gst | notes | deleted | updatedAt
-var APP_SECRET = ''; // chaabi lagani ho to yahan lambi chaabi likho
+var APP_SECRET = ''; // put your long secret key here if you want one
 
 var PRODUCT_FIELDS = ['itemNumber', 'photo', 'description', 'size', 'price', 'updatedAt'];
 var BUYER_FIELDS = ['id', 'name', 'company', 'phone', 'email', 'address',
@@ -147,7 +149,7 @@ function buyerSheet_() {
   return sh;
 }
 
-// Pehli row header hai ya data? Header pehchano, warna saari rows data.
+// Is the first row a header or data? Detect the header, else all rows are data.
 function readRows_(sheet, fields) {
   var values = sheet.getDataRange().getValues();
   if (!values.length) return [];
@@ -180,8 +182,8 @@ function normalizeItemNo_(v) {
     });
 }
 
-// keyField se purani row dhundho (product: normalized itemNumber,
-// buyer: id), mile to badlo, na mile to nayi row jodo.
+// Find the existing row by keyField (product: normalized itemNumber,
+// buyer: id); update it if found, otherwise add a new row.
 function upsert_(sheet, fields, keyField, normalizeKey, obj) {
   var values = sheet.getDataRange().getValues();
   var first = values.length ? values[0].map(function (v) { return String(v).trim().toLowerCase(); }) : [];
@@ -234,13 +236,13 @@ function doPost(e) {
     return ContentService.createTextOutput('unauthorized');
   }
   if (body.type === 'buyer' && body.buyer && body.buyer.id) {
-    // Delete bhi deleted:true ke saath save hota hai, taaki dusre
-    // device par bhi buyer hat jaye.
+    // Deletions are also saved with deleted:true, so the buyer
+    // is removed on other devices too.
     upsert_(buyerSheet_(), BUYER_FIELDS, 'id',
       function (v) { return String(v == null ? '' : v); }, body.buyer);
     return ContentService.createTextOutput('ok');
   }
-  // Product (purana format — type nahi hota)
+  // Product (old format — no type field)
   if (body.itemNumber != null && String(body.itemNumber).trim() !== '') {
     upsert_(productSheet_(), PRODUCT_FIELDS, 'itemNumber', normalizeItemNo_, body);
     return ContentService.createTextOutput('ok');

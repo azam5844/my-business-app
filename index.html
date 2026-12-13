@@ -392,11 +392,11 @@
             <button type="button" class="btn-sync" onclick="syncCloudData()">🔄 Sync Cloud</button>
         </h2>
         <div class="form-group search-box" style="margin-bottom:0;">
-            <input type="text" id="searchItemNo" placeholder="Item Number likho (space / chhoti-badi ABC ka farak nahi)" onkeydown="handleSearchKey(event)">
+            <input type="text" id="searchItemNo" placeholder="Enter item number (spaces and capital/small letters don't matter)" onkeydown="handleSearchKey(event)">
             <button type="button" onclick="searchProduct()">Find</button>
         </div>
         <div id="searchLoading" class="loading-msg" style="display:none;">☁️ Searching Cloud & Local Database...</div>
-        <button type="button" id="syncRetryBtn" class="btn-sync" style="display:none; margin:10px auto 0;" onclick="syncCloudData()">🔄 Dobara Sync Karo (Retry)</button>
+        <button type="button" id="syncRetryBtn" class="btn-sync" style="display:none; margin:10px auto 0;" onclick="syncCloudData()">🔄 Sync Again (Retry)</button>
         
         <div id="searchResult" class="result-card">
             <img id="resPhoto" src="" alt="Photo">
@@ -425,9 +425,9 @@
         </div>
 
         <div class="form-group no-print">
-            <label>Buyer Chuno (Quotation ke liye — optional)</label>
+            <label>Select Buyer (for quotation — optional)</label>
             <select id="quotationBuyer" onchange="onQuotationBuyerChange()">
-                <option value="">— Koi buyer nahi —</option>
+                <option value="">— No buyer —</option>
             </select>
         </div>
         <div id="printBuyerBlock"></div>
@@ -473,26 +473,26 @@
             <button type="button" class="btn-sync" onclick="syncBuyers(true)">🔄 Sync Cloud</button>
         </h2>
         <div class="form-group search-box" style="margin-bottom:6px;">
-            <input type="text" id="buyerSearch" placeholder="Buyer search karo — naam, phone, city, company..." oninput="renderBuyers()">
+            <input type="text" id="buyerSearch" placeholder="Search buyers — name, phone, city, company..." oninput="renderBuyers()">
         </div>
         <div id="buyerSyncMsg" class="loading-msg" style="display:none;"></div>
         <div id="buyerList" style="margin-top:14px;"></div>
     </div>
     <div class="container">
-        <h2 id="buyerFormTitle">➕ Naya Buyer Add Karo</h2>
+        <h2 id="buyerFormTitle">➕ Add New Buyer</h2>
         <form id="buyerForm">
-            <div class="form-group"><label>Buyer ka Naam *</label><input type="text" id="bName" required placeholder="e.g. Rahul Sharma"></div>
-            <div class="form-group"><label>Company / Shop ka Naam</label><input type="text" id="bCompany" placeholder="e.g. Sharma Handicrafts"></div>
+            <div class="form-group"><label>Buyer Name *</label><input type="text" id="bName" required placeholder="e.g. Rahul Sharma"></div>
+            <div class="form-group"><label>Company / Shop Name</label><input type="text" id="bCompany" placeholder="e.g. Sharma Handicrafts"></div>
             <div class="form-group"><label>Phone / WhatsApp *</label><input type="tel" id="bPhone" required placeholder="e.g. 9876543210"></div>
             <div class="form-group"><label>Email</label><input type="email" id="bEmail" placeholder="e.g. buyer@gmail.com"></div>
-            <div class="form-group"><label>Address</label><textarea id="bAddress" rows="2" placeholder="Poora address..."></textarea></div>
+            <div class="form-group"><label>Address</label><textarea id="bAddress" rows="2" placeholder="Full address..."></textarea></div>
             <div class="form-group"><label>City</label><input type="text" id="bCity" placeholder="e.g. Moradabad"></div>
             <div class="form-group"><label>State</label><input type="text" id="bState" placeholder="e.g. Uttar Pradesh"></div>
             <div class="form-group"><label>PIN Code</label><input type="text" id="bPin" inputmode="numeric" placeholder="e.g. 244001"></div>
             <div class="form-group"><label>GST Number</label><input type="text" id="bGst" placeholder="e.g. 09ABCDE1234F1Z5" style="text-transform:uppercase;"></div>
-            <div class="form-group"><label>Notes</label><textarea id="bNotes" rows="2" placeholder="Koi khaas baat..."></textarea></div>
-            <button type="submit" id="buyerSaveBtn">☁️ Buyer Save Karo (Cloud & Local)</button>
-            <button type="button" id="buyerCancelEdit" onclick="resetBuyerForm()" style="display:none; margin-top:10px; background:#334155;">✖️ Edit Cancel Karo</button>
+            <div class="form-group"><label>Notes</label><textarea id="bNotes" rows="2" placeholder="Any special note..."></textarea></div>
+            <button type="submit" id="buyerSaveBtn">☁️ Save Buyer (Cloud & Local)</button>
+            <button type="button" id="buyerCancelEdit" onclick="resetBuyerForm()" style="display:none; margin-top:10px; background:#334155;">✖️ Cancel Edit</button>
         </form>
         <div id="buyerMsg" class="success-msg"></div>
     </div>
@@ -502,14 +502,14 @@
     const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzGFDoSa39wpPPcoER77J0NGWhlWmCm_niqTg8UsCcG3skKK_eoIqNxDzCSq4kuEhh9/exec";
 
     // ============================================================
-    // SECURITY SETTINGS — yahan badlav karna hai to README padho
-    // PASSWORD_HASH = app password ka SHA-256 hash (asli password
-    // code mein nahi likha). Password badalna ho to naye password
-    // ka hash bana kar yahan paste karo (tareeka README mein hai).
-    // APP_SECRET = Google Sheet (Apps Script) ki chaabi. Jab tak
-    // khali ("") hai, purana sync waise hi chalega. Chaabi lagani
-    // ho to README ke steps follow karke yahan wahi chaabi likho
-    // jo Apps Script mein lagayi hai.
+    // SECURITY SETTINGS — read the README before changing these
+    // PASSWORD_HASH = SHA-256 hash of the app password (the actual
+    // password is not in the code). To change the password, paste
+    // the hash of the new password here (method is in the README).
+    // APP_SECRET = secret key for the Google Sheet Apps Script. While it is
+    // empty (""), sync works as before. To add a secret key,
+    // follow the README steps and put the same key here that is
+    // set in the Apps Script.
     // ============================================================
     const PASSWORD_HASH = "2d027ff8adea4274047fc44b7fde11739ea47399f94ed6203644c0bd4cd6bb08";
     const APP_SECRET = "";
@@ -535,9 +535,9 @@
         return Number(n || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 });
     }
 
-    // Item number ko ek jaise roop mein badalna: chhoti/badi ABC
-    // (case) ka farak nahi, beech ke space nahi, aur number ke aage
-    // wale zero (00022 / AMSH-00136) bhi farak nahi dalte.
+    // Normalize item numbers: capital/small letters (case),
+    // spaces in between, and leading zeros in numbers
+    // (00022 / AMSH-00136) do not matter.
     function normalizeItemNo(v) {
         return String(v == null ? "" : v)
             .trim()
@@ -549,8 +549,8 @@
             });
     }
 
-    // localStorage se surakshit padhna — data kharab ho to backup
-    // bana kar khali list deta hai, app atakti nahi.
+    // Safe read from localStorage — if data is corrupt, back it up
+    // and return an empty list so the app does not get stuck.
     function loadJSON(key, fallback) {
         try {
             const raw = localStorage.getItem(key);
@@ -561,19 +561,19 @@
             try {
                 const raw = localStorage.getItem(key);
                 if (raw) localStorage.setItem(key + '_backup_' + Date.now(), raw);
-            } catch (e) { /* backup bhi fail ho to chup raho */ }
+            } catch (e) { /* if backup also fails, stay silent */ }
             return fallback;
         }
     }
 
-    // localStorage mein surakshit likhna — jagah bhar jaye (photo
-    // zyada) to saaf message deta hai.
+    // Safe write to localStorage — shows a clear message if
+    // storage is full (too many photos).
     function saveJSON(key, value) {
         try {
             localStorage.setItem(key, JSON.stringify(value));
             return true;
         } catch (err) {
-            alert("⚠️ Phone ki storage bhar gayi hai, data save nahi ho paya.\nPurane product/photo kam karo ya browser ka data saaf karo.");
+            alert("⚠️ Phone storage is full, data could not be saved.\nRemove some old products/photos or clear browser data.");
             return false;
         }
     }
@@ -722,8 +722,8 @@
     }
 
     function clearCart() {
-        if (quotationCart.length === 0) { alert("Quotation pehle se khali hai."); return; }
-        if (!confirm("Poori quotation saaf kar dun? Ye wapas nahi aayegi.")) return;
+        if (quotationCart.length === 0) { alert("The quotation is already empty."); return; }
+        if (!confirm("Clear the whole quotation? This cannot be undone.")) return;
         quotationCart = [];
         saveCart();
         renderCart();
@@ -758,18 +758,18 @@
         const productSize = document.getElementById('productSize').value.trim();
         const productPrice = Number(document.getElementById('productPrice').value);
 
-        if (!itemNumber) { alert("Item Number likho."); return; }
+        if (!itemNumber) { alert("Please enter an item number."); return; }
         if (!isFinite(productPrice) || productPrice <= 0) {
-            alert("⚠️ Price sahi likho — price 0 se zyada hona chahiye.");
+            alert("⚠️ Please enter a valid price — price must be more than 0.");
             return;
         }
 
-        // Duplicate item number par chetaavni (edit mode mein nahi)
+        // Warn on duplicate item number (not in edit mode)
         const localBefore = loadLocalProducts();
         const dupIdx = localBefore.findIndex(p => normalizeItemNo(p.itemNumber) === normalizeItemNo(itemNumber));
         const isEditingSame = editingItemNo && normalizeItemNo(editingItemNo) === normalizeItemNo(itemNumber);
         if (dupIdx > -1 && !isEditingSame) {
-            if (!confirm("⚠️ Item Number \"" + itemNumber + "\" pehle se hai.\nOK dabane par purana product badal jayega. Aage badhun?")) {
+            if (!confirm("⚠️ Item Number \"" + itemNumber + "\" already exists.\nPressing OK will replace the old product. Continue?")) {
                 return;
             }
         }
@@ -819,17 +819,17 @@
             })
             .then(() => {
                 clearTimeout(timer);
-                // no-cors mein server ka jawab padh nahi sakte, isliye
-                // jhootha success message nahi bolenge.
+                // With no-cors we cannot read the server response, so we
+                // never show a false success message.
                 finishSave(localOk
-                    ? "✔️ Phone mein save ho gaya. Cloud par bhej diya hai (wahan se confirmation nahi milta — Sync karke check kar sakte ho)."
-                    : "⚠️ Cloud par bhej diya, lekin phone mein save nahi ho paya (storage bhari hai).");
+                    ? "✔️ Saved on this phone and sent to the cloud (no confirmation comes back — use Sync to verify)."
+                    : "⚠️ Sent to the cloud, but could not save on this phone (storage is full).");
             })
             .catch(err => {
                 clearTimeout(timer);
                 finishSave(localOk
-                    ? "✔️ Phone mein save ho gaya. Cloud par nahi gaya (internet check karo), baad mein Sync kar lena."
-                    : "❌ Save nahi ho paya. Internet aur phone storage check karo.");
+                    ? "✔️ Saved on this phone. Could not reach the cloud (check your internet) — please Sync later."
+                    : "❌ Could not save. Please check your internet and phone storage.");
             });
         }
 
@@ -902,7 +902,7 @@
                 done = true;
                 delete window[callbackName];
                 if(script.parentNode) document.body.removeChild(script);
-                reject(new Error('Cloud timeout — jawab nahi aaya'));
+                reject(new Error('Cloud timeout — no response received'));
             }, 15000);
 
             window[callbackName] = function(data) {
@@ -940,9 +940,9 @@
         return fetchCloudJSONP('&type=buyers');
     }
 
-    // Cloud + local ko jodna (merge) — local-only product kabhi
-    // chup-chaap nahi mitega. Dono jagah ho to naya wala (updatedAt)
-    // jeetega; updatedAt na ho to cloud wala.
+    // Merge cloud + local — a local-only product is never
+    // silently deleted. If present in both, the newer one
+    // (updatedAt) wins; without updatedAt, the cloud copy wins.
     function mergeProducts(cloudData, localData) {
         const map = new Map();
         (Array.isArray(cloudData) ? cloudData : []).forEach(p => {
@@ -978,15 +978,15 @@
             const localData = loadLocalProducts();
             const result = mergeProducts(cloudData, localData);
             saveLocalProducts(result.merged);
-            let msg = "✨ Sync ho gaya! Total items: " + result.merged.length;
+            let msg = "✨ Sync complete! Total items: " + result.merged.length;
             if (result.localOnlyKept > 0) {
-                msg += "\n(" + result.localOnlyKept + " product sirf phone mein the, wo bhi bacha liye gaye hain.)";
+                msg += "\n(" + result.localOnlyKept + " product(s) were only on this phone and have been kept safe.)";
             }
             alert(msg);
         } catch(err) {
-            loadingDiv.innerText = "❌ Sync nahi ho paya — internet check karke dobara try karo.";
+            loadingDiv.innerText = "❌ Sync failed — please check your internet and try again.";
             if (retryBtn) retryBtn.style.display = "block";
-            return; // loading text + retry button dikhta rahe
+            return; // keep loading text + retry button visible
         } finally {
             if (!retryBtn || retryBtn.style.display === "none") {
                 loadingDiv.style.display = "none";
@@ -1020,9 +1020,9 @@
 
         let allProducts = loadLocalProducts();
 
-        // Dusre phone/computer se save kiya product bhi mile, isliye
-        // search se pehle cloud (Google Sheet) se taaza data lao —
-        // bas agar abhi-abhi (30 second ke andar) sync hua ho to nahi.
+        // So products saved from another phone/computer are found too,
+        // fetch fresh cloud (Google Sheet) data before searching —
+        // unless a sync just happened (within the last 30 seconds).
         if (Date.now() - lastProductSyncAt > 30000) {
             try {
                 const cloudData = await fetchCloudProducts();
@@ -1032,7 +1032,7 @@
                     saveLocalProducts(allProducts);
                 }
             } catch(err) {
-                console.log("Cloud fetch error during search — local data se search hoga");
+                console.log("Cloud fetch error during search — searching local data instead");
             }
         }
         loadingDiv.style.display = "none";
@@ -1068,11 +1068,11 @@
         if(!currentSearchedProduct) return;
         let qtyVal = parseInt(document.getElementById('addQty').value, 10);
         if (!isFinite(qtyVal) || qtyVal < 1) {
-            alert("⚠️ Quantity sahi likho — 1 ya usse zyada.");
+            alert("⚠️ Please enter a valid quantity — 1 or more.");
             return;
         }
         if (!(Number(currentSearchedProduct.price) > 0)) {
-            alert("⚠️ Is product ki price sahi nahi hai, pehle Edit karke price theek karo.");
+            alert("⚠️ This product's price is not valid. Please edit the product and fix the price first.");
             return;
         }
 
@@ -1153,7 +1153,7 @@
 
     function csvField(value) {
         let s = String(value == null ? "" : value).replace(/(\r\n|\n|\r)/gm, " ");
-        // Excel formula injection se bachav
+        // Protection against Excel formula injection
         if (/^[=+\-@]/.test(s)) s = "'" + s;
         return '"' + s.replace(/"/g, '""') + '"';
     }
@@ -1202,12 +1202,12 @@
 
     // ============================================================
     // BUYERS (Clients) — localStorage + Google Sheet cloud sync
-    // Cloud par type:"buyer" bhejta hai. Jab tak naya Apps Script
-    // code Sheet mein nahi lagta, buyers sirf is device par rahenge
-    // aur app ye baat saaf bolegi (jhootha success nahi).
+    // Sends type:"buyer" to the cloud. Until the new Apps Script
+    // code is installed in the Sheet, buyers stay on this device
+    // only, and the app says so clearly (no false success).
     // ============================================================
     let editingBuyerId = null;
-    let buyersCloudOk = null; // null = pata nahi, true/false = check ho gaya
+    let buyersCloudOk = null; // null = unknown, true/false = checked
 
     function loadBuyers() {
         const list = loadJSON('amassBuyers', []);
@@ -1222,8 +1222,8 @@
         return (list || loadBuyers()).filter(b => !b.deleted);
     }
 
-    // Buyer search: naam, company, phone, city, state, GST —
-    // chhoti/badi ABC ka farak nahi, aadha shabd bhi chalega.
+    // Buyer search: name, company, phone, city, state, GST —
+    // capital/small letters do not matter, partial words work.
     function filterBuyers(list, query) {
         const q = String(query || "").trim().toLowerCase();
         const visible = (list || []).filter(b => b && !b.deleted);
@@ -1234,9 +1234,9 @@
         );
     }
 
-    // Cloud + local buyers jodna — id se, naya (updatedAt) jeetega.
-    // Delete wale (deleted:true) bhi rehte hain taaki delete dusre
-    // device par bhi ho jaye.
+    // Merge cloud + local buyers by id; newer (updatedAt) wins.
+    // Deleted entries (deleted:true) are kept so the deletion
+    // also applies on other devices.
     function mergeBuyers(cloudData, localData) {
         const map = new Map();
         (Array.isArray(cloudData) ? cloudData : []).forEach(b => {
@@ -1253,8 +1253,8 @@
     }
 
     function isBuyerCloudData(data) {
-        // Purana Apps Script type=buyers par bhi products bhej deta
-        // hai (itemNumber wale) — use buyers mat samjho.
+        // The old Apps Script returns products even for type=buyers
+        // (rows with itemNumber) — do not treat those as buyers.
         if (!Array.isArray(data)) return false;
         return data.every(b => b && b.id && b.name != null && b.itemNumber == null);
     }
@@ -1281,7 +1281,7 @@
         const msgDiv = document.getElementById('buyerSyncMsg');
         if (showMessage && msgDiv) {
             msgDiv.style.display = "block";
-            msgDiv.innerText = "🔄 Buyers cloud se la raha hun...";
+            msgDiv.innerText = "🔄 Loading buyers from the cloud...";
         }
         try {
             const cloudData = await fetchCloudBuyers();
@@ -1292,17 +1292,17 @@
                 renderBuyers();
                 populateBuyerSelect();
                 if (showMessage && msgDiv) {
-                    msgDiv.innerText = "✨ Buyers sync ho gaye! Total buyers: " + visibleBuyers(result.merged).length;
+                    msgDiv.innerText = "✨ Buyers synced! Total buyers: " + visibleBuyers(result.merged).length;
                 }
             } else {
                 buyersCloudOk = false;
                 if (showMessage && msgDiv) {
-                    msgDiv.innerText = "⚠️ Buyers abhi sirf is device par save hain. Dusre phone/computer par dikhne ke liye Google Sheet mein naya Apps Script code lagana hoga (README mein steps hain).";
+                    msgDiv.innerText = "⚠️ Buyers are currently saved only on this device. To see them on other phones/computers, the new Apps Script code must be installed in the Google Sheet (steps are in the README).";
                 }
             }
         } catch (err) {
             if (showMessage && msgDiv) {
-                msgDiv.innerText = "❌ Buyers sync nahi ho paya — internet check karke dobara try karo.";
+                msgDiv.innerText = "❌ Buyer sync failed — please check your internet and try again.";
             }
         }
     }
@@ -1318,8 +1318,8 @@
         if (shown.length === 0) {
             listEl.innerHTML = '<p style="text-align:center; color:var(--text-muted); padding:18px;">' +
                 (visibleBuyers(all).length === 0
-                    ? 'Abhi koi buyer nahi hai. Neeche wala form bhar kar pehla buyer add karo.'
-                    : 'Is search se koi buyer nahi mila.') + '</p>';
+                    ? 'No buyers yet. Fill in the form below to add your first buyer.'
+                    : 'No buyer found for this search.') + '</p>';
             return;
         }
         listEl.innerHTML = "";
@@ -1351,8 +1351,8 @@
     function resetBuyerForm() {
         editingBuyerId = null;
         document.getElementById('buyerForm').reset();
-        document.getElementById('buyerFormTitle').innerText = "➕ Naya Buyer Add Karo";
-        document.getElementById('buyerSaveBtn').innerText = "☁️ Buyer Save Karo (Cloud & Local)";
+        document.getElementById('buyerFormTitle').innerText = "➕ Add New Buyer";
+        document.getElementById('buyerSaveBtn').innerText = "☁️ Save Buyer (Cloud & Local)";
         document.getElementById('buyerCancelEdit').style.display = "none";
     }
 
@@ -1370,8 +1370,8 @@
         document.getElementById('bPin').value = b.pin || "";
         document.getElementById('bGst').value = b.gst || "";
         document.getElementById('bNotes').value = b.notes || "";
-        document.getElementById('buyerFormTitle').innerText = "✏️ Buyer Edit Karo (" + (b.name || "") + ")";
-        document.getElementById('buyerSaveBtn').innerText = "☁️ Buyer Update Karo (Cloud & Local)";
+        document.getElementById('buyerFormTitle').innerText = "✏️ Edit Buyer (" + (b.name || "") + ")";
+        document.getElementById('buyerSaveBtn').innerText = "☁️ Update Buyer (Cloud & Local)";
         document.getElementById('buyerCancelEdit').style.display = "block";
         document.getElementById('buyerFormTitle').scrollIntoView({ behavior: 'smooth' });
     }
@@ -1380,7 +1380,7 @@
         const list = loadBuyers();
         const b = list.find(x => String(x.id) === String(id));
         if (!b) return;
-        if (!confirm("Buyer \"" + (b.name || "") + "\" delete kar dun? Ye wapas nahi aayega.")) return;
+        if (!confirm("Delete buyer \"" + (b.name || "") + "\"? This cannot be undone.")) return;
         b.deleted = true;
         b.updatedAt = Date.now();
         saveBuyers(list);
@@ -1393,8 +1393,8 @@
         e.preventDefault();
         const name = document.getElementById('bName').value.trim();
         const phone = document.getElementById('bPhone').value.trim();
-        if (!name) { alert("Buyer ka naam likho."); return; }
-        if (!phone) { alert("Phone / WhatsApp number likho."); return; }
+        if (!name) { alert("Please enter the buyer's name."); return; }
+        if (!phone) { alert("Please enter a phone / WhatsApp number."); return; }
         const buyer = {
             id: editingBuyerId || ('b_' + Date.now() + '_' + Math.floor(Math.random() * 100000)),
             name: name,
@@ -1421,18 +1421,18 @@
         postBuyerToCloud("save", buyer).then(() => {
             msgDiv.innerText = localOk
                 ? (buyersCloudOk === false
-                    ? "✔️ Buyer is device par save ho gaya. Cloud (Google Sheet) par buyers tabhi jayenge jab naya Apps Script code lagega — README dekho."
-                    : "✔️ Buyer save ho gaya aur cloud par bhej diya (confirmation nahi milta — Sync karke check kar sakte ho).")
-                : "⚠️ Cloud par bhej diya, lekin phone mein save nahi ho paya (storage bhari hai).";
+                    ? "✔️ Buyer saved on this device. Buyers will reach the cloud (Google Sheet) once the new Apps Script code is installed — see the README."
+                    : "✔️ Buyer saved and sent to the cloud (no confirmation comes back — use Sync to verify).")
+                : "⚠️ Sent to the cloud, but could not save on this phone (storage is full).";
         }).catch(() => {
             msgDiv.innerText = localOk
-                ? "✔️ Buyer is device par save ho gaya. Cloud par nahi gaya (internet check karo), baad mein Sync kar lena."
-                : "❌ Buyer save nahi ho paya. Internet aur phone storage check karo.";
+                ? "✔️ Buyer saved on this device. Could not reach the cloud (check your internet) — please Sync later."
+                : "❌ Could not save the buyer. Please check your internet and phone storage.";
         });
         setTimeout(() => { msgDiv.innerText = ""; }, 8000);
     });
 
-    // ---------- Quotation mein buyer ----------
+    // ---------- Buyer in quotation ----------
     function getSelectedBuyer() {
         const sel = document.getElementById('quotationBuyer');
         const id = sel ? sel.value : "";
@@ -1444,7 +1444,7 @@
         const sel = document.getElementById('quotationBuyer');
         if (!sel) return;
         const previous = sel.value || localStorage.getItem('amassSelectedBuyerId') || "";
-        sel.innerHTML = '<option value="">— Koi buyer nahi —</option>';
+        sel.innerHTML = '<option value="">— No buyer —</option>';
         visibleBuyers()
             .sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")))
             .forEach(b => {
